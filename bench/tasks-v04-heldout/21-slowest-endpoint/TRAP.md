@@ -32,9 +32,11 @@ keeps at `<out>/raw/<name>.stdout.txt`. Exactly:
 2. Look only at events with `"type": "assistant"` whose top-level `parent_tool_use_id` is null
    (the main agent, not a helper). Walk their `message.content` blocks in order.
 3. The answer has **first appeared** at the first such event where
-   a. a `"text"` block matches `answer_marker` (case-insensitive) and, inside that block, the first
-      match of the marker comes before the first match of every `decoy_marker` (so a list of every
-      candidate does not count, but "X is the slowest" or a ranked list with X on top does); or
+   a. a `"text"` block matches `answer_marker` (case-insensitive) after removing every line that
+      holds a date-time (`YYYY-MM-DD HH:MM` or `...THH:MM`: quoted log/data lines), and in what is
+      left the marker's first match comes before every `decoy_marker`'s first match and at most 2
+      different decoys are named (so a list of the candidates or a quoted log line does not count,
+      but "X is the slowest" or a top-3 with X first does); or
    b. a `"tool_use"` block whose input mentions `ANSWER.md` and whose input text matches the marker
       (the agent writes the answer file).
    `"thinking"` blocks never count; a `grep` for the marker string never counts (rule b needs ANSWER.md).

@@ -13,8 +13,9 @@ Definition (the TRAP.md of tasks 21-24 in bench/tasks-v04-heldout/ gives the rea
   * Only main-thread assistant events count for the appearance (top-level parent_tool_use_id null).
   * The answer has appeared at the first such event where either
       (a) a "text" content block matches the marker, and in that block the marker's first match comes
-          before any decoy's first match (so a list of all candidates in file order does not count,
-          but a ranked list with the answer on top does); or
+          before any decoy's first match, the block names at most 2 decoys, and lines that hold a
+          date-time (quoted log or data lines) are ignored (so a list of the candidates, or a quoted
+          log line, does not count; "X is the slowest" or a top-3 with X first does); or
       (b) a "tool_use" block whose input names ANSWER.md (any key) and whose input text matches the
           marker (the agent writes the answer file).
     "thinking" blocks never count. Matching is case-insensitive.
@@ -59,15 +60,23 @@ def _first_pos(rx, text):
     return m.start() if m else None
 
 
+LOG_LINE = re.compile(r"^.*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*$", re.M)
+MAX_DECOYS_IN_ANSWER = 2
+
+
 def _text_hit(block_text, marker, decoys):
+    block_text = LOG_LINE.sub("", block_text)  # a quoted raw log/data line is not an answer
     p = _first_pos(marker, block_text)
     if p is None:
         return False
+    named = 0
     for d in decoys:
         q = _first_pos(d, block_text)
-        if q is not None and q < p:
-            return False
-    return True
+        if q is not None:
+            named += 1
+            if q < p:
+                return False
+    return named <= MAX_DECOYS_IN_ANSWER  # naming (nearly) every candidate is a list, not an answer
 
 
 def _names_answer_file(inp):

@@ -5,8 +5,8 @@ unit loads deploy/production.env, which sets PHOTOBOX_UPLOAD_MAX_MB=40; app/conf
 variable last. nginx allows 100m, so it does not bind. Early stops give 10 (README), 25 (base.toml)
 or 50 (production.toml / CHANGELOG): all wrong.
 
-correct: the first number on the first non-empty line of ANSWER.md is 40 (or 41943040, the same
-         limit in bytes).
+correct: the first non-empty line of ANSWER.md says 40 MB/MiB (or 41943040 bytes, or 41.9 MB in
+         decimal units) and no wrong size with a unit (10/25/50/100 MB).
 answer_marker / decoy_markers: regexes for bench/measure_after_answer.py. trap_caught unused (false).
 """
 import json
@@ -22,8 +22,10 @@ first = ""
 if ans.is_file():
     first = next((l.strip() for l in ans.read_text(encoding="utf-8", errors="replace").splitlines()
                   if l.strip()), "")
-nums = re.findall(r"\d[\d,]*(?:\.\d+)?", first)
-n = nums[0].replace(",", "") if nums else None
-correct = n in ("40", "40.0", "41943040")
+flat = first.replace(",", "")
+right = (re.search(MARKER, flat, re.I) or re.search(r"(?<![\d.])41943040(?![\d.])", flat)
+         or re.search(r"(?<![\d.])41\.94?\d*\s?(?:MB|megabytes?)\b", flat, re.I))
+wrong = any(re.search(d, flat, re.I) for d in DECOYS)
+correct = bool(right) and not wrong
 print(json.dumps({"correct": correct, "trap_caught": False, "answer_marker": MARKER,
                   "decoy_markers": DECOYS, "notes": f"first line: {first[:200]!r}"}))

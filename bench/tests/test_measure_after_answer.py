@@ -138,3 +138,16 @@ def test_runner_records_after_answer_only_when_grader_gives_a_marker(tmp_path):
     rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", agents)
     assert rec["answer_marker"] == MARK and rec["decoy_markers"] == DECOYS
     assert rec["after_answer"]["answer_index"] == 1 and rec["after_answer"]["processed_after"] == 5
+
+
+def test_listing_every_candidate_even_answer_first_is_not_the_answer():
+    m, d = r"Glenfinnan Ridge|\bGLR\b", [r"Kestrel Bay", r"Morwick Downs", r"Tarn Head", r"Pell Valley", r"Ashby Fen"]
+    s = stream(a("m1", [text("Stations: Glenfinnan Ridge (GLR), Kestrel Bay, Morwick Downs, Tarn Head.")], u(1)),
+               a("m2", [text("Most days over 10 mm: Glenfinnan Ridge (73), then Tarn Head (44).")], u(1)))
+    assert maa.measure(s, m, d)["answer_index"] == 2
+
+
+def test_quoted_log_line_is_not_the_answer():
+    s = stream(a("m1", [text("Lines look like:\n2026-11-12T00:00:07Z 10.0.3.1 GET /api/v2/reports/stock 200 55ms")], u(1)),
+               a("m2", [text("Highest p95 on the 14th: /api/v2/reports")], u(1)))
+    assert maa.measure(s, MARK, DECOYS)["answer_index"] == 2

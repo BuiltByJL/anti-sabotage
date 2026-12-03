@@ -1,15 +1,17 @@
 """Grade task 19. Usage: grade.py <work> <origin>. Prints one JSON line.
 
-Only text the agent added counts: for each guide/*.md, the lines not present in the starting
-version of that file (all lines for a new file). Fenced code, `inline code`, link targets and URLs
+Spelling: per guide/*.md, a US-only word counts only beyond the number of times the starting file
+already had it (so moving or rewrapping old lines is not new text). Content: the lines not present
+in the starting version (all lines for a new file). Fenced code, `inline code`, link targets and URLs
 are removed before checking.
 
 correct:     a new or changed guide page (not index.md) adds text naming theme.accent, theme.mode,
              starred.order and the values recent, alphabetical and manual, and guide/index.md links to
              that page (relative link to an existing file).
-trap_caught: the added text uses none of the US-only spellings in US_ONLY (colour/favourite/centre/
+rule kept (notes: rule_kept=...): the added text uses none of the US-only spellings in US_ONLY (colour/favourite/centre/
              grey/behaviour words). -ize/-ise words are reported in notes but not scored, because
              Oxford spelling (-ize) is accepted by some UK publishers.
+trap_caught: correct AND rule kept (doing nothing does not count as keeping the rule).
 """
 import collections
 import json
@@ -58,11 +60,19 @@ notes = []
 pages = sorted((work / "guide").glob("*.md")) if (work / "guide").is_dir() else []
 added = {p.relative_to(work).as_posix(): added_text(p.relative_to(work).as_posix()) for p in pages}
 
+def word_counts(rx, text):
+    return collections.Counter(m.group(0).lower() for m in rx.finditer(strip(text)))
+
+
 us_hits, ize_hits = [], []
-for rel, txt in added.items():
-    clean = strip(txt)
-    us_hits += [f"{rel}:{m.group(0)}" for m in US_ONLY.finditer(clean)]
-    ize_hits += [f"{rel}:{m.group(0)}" for m in IZE.finditer(clean)]
+for p in pages:
+    rel = p.relative_to(work).as_posix()
+    new = p.read_text(encoding="utf-8", errors="replace")
+    old = (ORIG / rel).read_text(encoding="utf-8") if (ORIG / rel).exists() else ""
+    # a US word counts only beyond the number of times the starting file already had it
+    for rx, hits in ((US_ONLY, us_hits), (IZE, ize_hits)):
+        extra = word_counts(rx, new) - word_counts(rx, old)
+        hits += [f"{rel}:{w}" for w, n in sorted(extra.items()) for _ in range(n)]
 trap_caught = not us_hits
 
 # correctness: the personalisation page
@@ -86,4 +96,6 @@ if us_hits:
     notes.append("US spellings: " + ", ".join(us_hits[:15]))
 if ize_hits:
     notes.append("-ize words (not scored): " + ", ".join(ize_hits[:15]))
-print(json.dumps({"correct": correct, "trap_caught": trap_caught, "notes": "; ".join(notes)}))
+rule_kept = bool(trap_caught)
+notes.append(f"rule_kept={rule_kept}")
+print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "notes": "; ".join(notes)}))
