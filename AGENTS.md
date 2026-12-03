@@ -1,114 +1,26 @@
-These rules come from the anti-sabotage skill. Checker: `python3 .anti-sabotage/scripts/anti_sabotage.py <command>`.
-
 # anti-sabotage rules
 
-Use them on work that runs longer than one sitting or uses more than one agent, session or worktree, and right
-before claiming done, merging, pushing, submitting, publishing or handing off.
+From the anti-sabotage skill. The full guide is at `.anti-sabotage/SKILL.md`: read it before the first gate.
+Use these rules on work that spans sessions, agents or worktrees, and before a merge, push, submit, publish or handoff.
 
-Long projects lose results quietly: a "done" nobody checked, a fix that breaks something else, a goal or metric
-that shifted, a number with no source, two sessions racing on one branch, a retry loop, too many agents, a chat so
-long the work degrades. These happen whatever the cause. This skill catches them cheaply: free scripted checks
-while working, one real review at the gates. It assumes no bad intent.
+**Setup, once per project:** copy `SKILL.md`, `scripts/`, `templates/` and `references/` from the skill folder into
+`.anti-sabotage/` (so the checker is at `.anti-sabotage/scripts/anti_sabotage.py`). Below, `check <command>` means
+`python3 .anti-sabotage/scripts/anti_sabotage.py <command>`. Python 3, nothing to install. Exit 0 fine, 1 problem,
+2 could not check (never a pass).
 
-**Goal: a correct result by the shortest path.** Shortest means fewest total tokens, with redo counted. In
-**deadline mode** it means least clock time (see below). Checks are a means: they go where they prevent the most
-expensive redo.
+**Start:** `check init --base main`. In LEDGER.md fill Goal, Constraints (the user's limits, in their exact words)
+and Done when. `check lock LEDGER.md <tests> <scorer> <data split>`.
+**Short task or hackathon:** write `sprint` under Mode. Then only init, lock, `check run`, `check git`, and at the
+final submit `check done` plus one fresh review.
 
-## The checker
+1. **Keep the user's limits.** At the start, copy every limit the user gave (what not to change, scope, tools, style, deadlines) into Constraints in LEDGER.md, in their exact words; add later ones when given. Re-read Constraints before each gate. A change that touches one needs the user's yes first.
+2. **Freeze the target.** Lock the goal, Done when, tests, scorer, metric and data split at the start. If `check drift` exits 1, stop: log what changed, why, and who approved it. A new goal or metric needs the user's yes; run it beside the old one and report both.
+3. **Fresh git state.** Run `check git` right before any statement about main and before any merge or push. On MOVED, read what changed on the base, then `check accept-base`. One writer per file; parallel writers each get a worktree. Never force-push.
+4. **Old / live / new for every fix.** Run `check compare` on the version before the fix, the live base and the fix. Every difference must be one you meant; explain each under Claims.
+5. **Spend where it pays.** Scripts check inside the loop; a model reviews only at the gate. One agent unless the work splits cleanly; helpers start no helpers. Two failed tries at the same step: log a dead end and change approach. At the budget, stop and report.
+6. **A report is not proof.** Before repeating a helper's, tool's or earlier session's "done", open the file or diff yourself. Run tests and scripts through `check run`, never bare: it fails on 0 tests, empty output or a dropped count.
+7. **Every fact traces.** Each number, link, name and quote points to a file:line, a command and its result, or a source you opened; anything else is written UNVERIFIED. After a correction, `check sweep "<old text>"` until it exits 0.
+8. **One gate, one fresh reviewer.** Before done, merge, submit or publish: `check done`, then one strong reviewer in a fresh context (a helper agent in the tool you already use; nothing else to install or connect) with the reviewer brief, never your conclusion. Note "same model" on the claim line; a different model is a bonus, never required. A fix round gets one re-review of the changed lines.
 
-`check <command>` below is short for `python3 .anti-sabotage/scripts/anti_sabotage.py <command>`. Python 3, nothing
-to install, no AI tokens, seconds per run. Run it; there is no need to read it.
-
-- Exit 0: fine. Exit 1: a problem; handle it before the next step. Exit 2: setup error; fix the setup (it is not a pass).
-- Files: `LEDGER.md` (the project's state, made by `init`), `.anti-sabotage/state.json` (fingerprints),
-  and `.anti-sabotage/templates/reviewer-brief.md`.
-- `check git` and `check compare` need a git repository.
-
-## When to run what
-
-| Moment | Do this | Cost |
-|---|---|---|
-| Start (once) | `check init --base main`. Fill Goal, Done when, Mode, Budget in LEDGER.md. `check lock <goal file> <tests> <scorer> <data split>`. Run the tests or one tiny end-to-end example to prove the setup works. | low |
-| After each step | The check that proves the step (tests run and how many, the diff, the output file), then `check drift`. | none |
-| A helper says "done" | Open the file or diff yourself. | low |
-| After any fix | `check compare --cmd "<tests or script>" --old <commit before fix> --live main --new HEAD` | low |
-| Corrected a fact | `check sweep "<old text>"` (add `-i` to ignore case) until it exits 0. | none |
-| Before any claim about main, any merge or push | `check git` | none |
-| Gate: before done, submit, publish, handoff | Rules 2 to 7, with one fresh reviewer. | high |
-| Same step failed twice | Dead-end rule. | none |
-| Long chat or slipping quality | Handoff, then a fresh chat. | low |
-
-Cost: none = scripts only; low = a few file reads; high = a model review. Exit-1 handling for each moment:
-`.anti-sabotage/references/when-to-check.md`.
-
-## Rules
-
-1. **Freeze the target.** The goal, done-checks, metric, scorer, tests and data split are locked at the start. If `check drift` exits 1, stop: write in LEDGER.md what changed, why, and who approved it. A changed goal or metric needs the user's yes. Run the new version beside the old one and report both; never swap it in quietly.
-2. **A report is not proof.** Before repeating any helper's, tool's or earlier session's "done", open the file or diff yourself. Exit code 0 is not proof either: check the count (tests collected and run, rows written, pages made) and that outputs are not empty.
-3. **One independent review at each gate.** Before merge, submit, publish or handoff, one strong reviewer in a fresh context gets the diff, the locked goal, the done-checks and the reviewer brief, never your conclusion. Prefer a different strong model. A same-model review is labelled "not independent".
-4. **Old / live / new for every fix.** Run `check compare` on the version before the fix, the live base and the fix. Every difference must be one you meant; explain each in the claim log. Each fix round is reviewed again: fixes break things too.
-5. **Fresh git state.** Run `check git` right before any statement about main and before any merge or push. On exit 1, read what changed on the base before going on. One writer per file. Parallel writers each get their own worktree. Never force-push.
-6. **Every fact traces.** Each number, link, name and quote in your output points to a file:line, a command and its result, or a source you opened. Anything else is labelled UNVERIFIED. After correcting a fact, run `check sweep "<old text>"` and fix every copy until it exits 0.
-7. **Completeness at the end.** Before saying done, list everything promised that is not done or not checked under Open in LEDGER.md, and tell the user. Done means every Done-when check ran and passed.
-8. **Spend where it pays.** Scripts check inside the loop; a model reviews only at gates. One agent unless the work splits cleanly. Two failed tries at the same step means stop and log a dead end. At the budget, stop and report.
-
-## Deadline mode
-
-Use it when the user asks for it or a hard deadline is close. Write `deadline` under Mode in LEDGER.md.
-- Spend tokens to save clock time: independent pieces run as parallel agents, each in its own worktree, on its own files.
-- Cut scope, not checks: drop polish and side ideas, and list them under Open.
-- The gates stay whole: drift, rules 2 to 7 and the one review all still run.
-
-## Dead ends
-
-Two failed tries at the same step: stop. Add one line under Dead ends:
-`date | tried | why it failed (the actual error) | retry only if`.
-Then take a different approach or ask the user. Read Dead ends before any retry. A retry that matches a logged
-dead end goes ahead only when its "retry only if" condition is now true.
-
-## Pacing
-
-One agent by default. Add a helper only for independent, wide reading (many files or sources, a short answer back)
-or, in deadline mode, for independent pieces in separate worktrees. Write the helper count into Budget. Each helper
-gets a narrow brief, a stop point and its own files; its report goes through rule 2. Helpers do not start helpers.
-
-## Fresh-chat handoff
-
-When the chat is long, you are re-reading the same files, or answers get worse: fill Handoff in LEDGER.md
-(10 lines max: goal, where it stands, last verified commit, next step, open items, dead ends to read). Continue in a
-fresh session that reads LEDGER.md first. Long context degrades output; a short handoff starts clean.
-
-## Claim log
-
-Any claim someone will act on (tests pass, a number, "fixed", "main is at X") gets one line under Claims:
-
-```
-2026-01-15 | 42 tests pass | pytest -q: "42 passed, 0 skipped" | self (not independent) | a1b2c3d
-```
-
-Evidence is a command and its result, or file:line. "Checked by" names who re-ran it: self, a helper, or the
-reviewer. A line with an empty evidence column is a guess and is written UNVERIFIED.
-
-## Red flags
-
-| Thought | Reality |
-|---|---|
-| "The helper said it's done." | A report is not proof. Open the file or diff. |
-| "It's a tiny fix, no need to compare." | Tiny fixes break other features too. `check compare` takes seconds. |
-| "Main probably hasn't moved." | "Probably" is a guess. `check git` takes seconds. |
-| "Close enough number." | Trace it to a file or command, or write UNVERIFIED. |
-| "Tests pass, exit code 0." | Check how many ran. Zero tests can also exit 0. |
-| "This metric shows the result better." | It is locked. Log it, ask the user, report both. |
-| "One more try will work." (third try) | It is a dead end. Log it and change approach. |
-| "I'll fix the other copies later." | `check sweep` now, while you know the old text. |
-| "More agents will be faster." | Coordination costs tokens and collisions. One agent unless the work splits cleanly. |
-| "I checked it myself, that's the review." | Self-review is not independent. Label it, and get a fresh reviewer at the gate. |
-| "The deadline is close, skip the review." | Deadline mode cuts scope, never gates. |
-
-## What this does not do
-
-- It does not block actions or prove the work correct. It makes skipped checks visible and cheap to run.
-- It does not judge intent. A quiet loss costs the same whatever caused it.
-- It does not check logic, reasoning or wording; the reviewer does that at a gate.
-- It does not override the user's own rules or safety limits, and it is not a tool for getting an agent to accept a task.
-- For hard blocking, pair it with a hook that checks "done" claims.
+Commands: `run [--label NAME] -- <command...>`, `drift`, `git`, `accept-base`, `compare`, `sweep`, `done`.
+Run `check <command> --help` for the flags.

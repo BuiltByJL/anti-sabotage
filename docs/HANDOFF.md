@@ -49,3 +49,6 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 - After it: verify the diffs myself, run all tests, then a fresh RE-REVIEW of the fix round, then packaging
   (.claude-plugin, .codex-plugin), rename, lock, held-out tasks, pilot, full run.
 - PREREG corrected: 01-08 are "built-alongside"; held-out 09-12 (new failure types) carry any generality claim.
+- Jayden (Dec 3): skip Codex for now, and the skill must never require Codex or any second tool or model. The gate
+  reviewer is a fresh helper agent in the user's own tool; a different model is a bonus. AGENTS.md is only for
+  people who use Codex or Cursor. Codex arm and Codex reviews are dropped from this round (PREREG deviation).

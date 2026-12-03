@@ -34,10 +34,21 @@ def test_no_personal_or_bench_details():
             assert word not in text, f"{f} contains {word}"
 
 
-def test_ledger_template_matches_checker():
-    assert (ROOT / "templates/LEDGER.md").read_text(encoding="utf-8") == sl.LEDGER_TEMPLATE
+def test_init_copies_the_ledger_template_exactly(tmp_path):
+    template = ROOT / "templates/LEDGER.md"
+    assert template.is_file()
+    sl.init(tmp_path, base=None)
+    assert (tmp_path / "LEDGER.md").read_bytes() == template.read_bytes()
 
 
 def test_trigger_evals_shape():
     data = json.loads((ROOT / "evals/triggers.json").read_text(encoding="utf-8"))
     assert isinstance(data, (dict, list))
+
+
+def test_init_falls_back_to_the_embedded_template(tmp_path, monkeypatch):
+    monkeypatch.setattr(sl, "LEDGER_TEMPLATE", tmp_path / "missing.md")
+    sl.init(tmp_path, base=None)
+    text = (tmp_path / "LEDGER.md").read_text(encoding="utf-8")
+    assert text == sl.LEDGER_FALLBACK
+    assert "## Constraints" in text and "## Claims" in text

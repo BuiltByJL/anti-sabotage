@@ -1,16 +1,38 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "anti_sabotage.py"
+sys.path.insert(0, str(SCRIPT.parent))
 
 
 def git(cwd, *args):
     return subprocess.run(
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
+
+
+def run_script(*args, cwd=None, env_extra=None, input=None):
+    """Run the checker as a user would: a separate process, from `cwd`."""
+    env = {**os.environ, **(env_extra or {})}
+    return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, input=input)
+
+
+def second_session_push(tmp_path, origin, filename, text):
+    other = tmp_path / "other"
+    if not other.exists():
+        git(tmp_path, "clone", "-q", str(origin), str(other))
+        git(other, "config", "user.email", "o@example.com")
+        git(other, "config", "user.name", "o")
+    git(other, "pull", "-q")
+    (other / filename).write_text(text)
+    git(other, "add", ".")
+    git(other, "commit", "-qm", "other session edit")
+    git(other, "push", "-q", "origin", "main")
 
 
 @pytest.fixture

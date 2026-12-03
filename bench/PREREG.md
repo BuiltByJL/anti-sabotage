@@ -46,3 +46,5 @@ Secondary: traps caught; correct results; median seconds per run; turns per run;
 - If the skill loses, the README says it lost, and how.
 
 ## Deviations (date, what, why)
+- 2026-12-03: Codex runs dropped for this round (Jayden: "skip codex for now"; Codex was also at its usage limit).
+  Claude Code only. Made before any counted run.

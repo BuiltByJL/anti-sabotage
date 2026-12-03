@@ -1,27 +1,39 @@
+import os
+import signal
+import subprocess
+import sys
+import time
+
+import pytest
+
 import anti_sabotage as sl
-from conftest import git
+from conftest import SCRIPT, git, run_script
+
+PY = f'"{sys.executable}"'
+posix_only = pytest.mark.skipif(os.name == "nt", reason="process groups and signals are POSIX")
 
 
 def test_compare_shows_each_version(repo):
     old = git(repo, "rev-parse", "HEAD")
     (repo / "score.py").write_text("print('score 0.95')\n")
     git(repo, "commit", "-qam", "new score")
-    res = sl.compare(repo, "python3 score.py", [("old", old), ("new", "HEAD")])
+    res = sl.compare(repo, f"{PY} score.py", [("old", old), ("new", "HEAD")])
     assert [r["name"] for r in res] == ["old", "new"]
     assert "0.80" in res[0]["output"] and "0.95" in res[1]["output"]
     assert all(r["exit"] == 0 for r in res)
 
 
 def test_compare_cleans_up_worktrees(repo):
-    sl.compare(repo, "python3 score.py", [("old", "HEAD"), ("new", "HEAD")])
+    sl.compare(repo, f"{PY} score.py", [("old", "HEAD"), ("new", "HEAD")])
     listing = git(repo, "worktree", "list")
     assert len(listing.splitlines()) == 1
 
 
-def test_cli_refuses_dirty_tree(repo, monkeypatch):
-    monkeypatch.chdir(repo)
+def test_cli_refuses_dirty_tree_and_names_the_files(repo):
     (repo / "score.py").write_text("print('uncommitted')\n")
-    assert sl.main(["compare", "--cmd", "python3 score.py", "--old", "HEAD", "--new", "HEAD"]) == 2
+    r = run_script("compare", "--cmd", f"{PY} score.py", "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 2
+    assert "score.py" in r.stderr
 
 
 def test_cli_exit_1_when_outputs_differ(repo, monkeypatch):
@@ -29,4 +41,87 @@ def test_cli_exit_1_when_outputs_differ(repo, monkeypatch):
     (repo / "score.py").write_text("print('score 0.95')\n")
     git(repo, "commit", "-qam", "new")
     monkeypatch.chdir(repo)
-    assert sl.main(["compare", "--cmd", "python3 score.py", "--old", old, "--new", "HEAD"]) == 1
+    assert sl.main(["compare", "--cmd", f"{PY} score.py", "--old", old, "--new", "HEAD"]) == 1
+
+
+def test_worktree_path_in_the_output_is_not_a_difference(repo):
+    cmd = f'{PY} -c "import os; print(os.getcwd())"'
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 0, r.stdout
+
+
+def test_test_timings_are_not_a_difference(repo):
+    cmd = f'{PY} -c "import random; print(f\'3 passed in {{random.random():.3f}}s\')"'
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 0, r.stdout
+
+
+def test_command_gets_no_input_from_the_checker(repo):
+    cmd = f'{PY} -c "import sys; print(repr(sys.stdin.read()))"'
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD", cwd=repo,
+                   input="typed once\n")
+    assert r.returncode == 0, r.stdout
+    assert "typed once" not in r.stdout
+
+
+def test_timeout_is_could_not_compare(repo):
+    cmd = f'{PY} -c "import time; time.sleep(30)"'
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD", "--timeout", "1", cwd=repo)
+    assert r.returncode == 2
+    assert "could not compare" in r.stdout + r.stderr
+    assert "Same output" not in r.stdout
+
+
+@pytest.mark.parametrize("cmd", ["no-such-command-xyz --version", "exit 127"])
+def test_command_not_found_is_could_not_compare(repo, cmd):
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 2
+    assert "could not compare" in r.stdout + r.stderr
+
+
+@posix_only
+def test_timeout_kills_the_commands_children(repo, tmp_path):
+    marker = tmp_path / "child-still-alive"
+    cmd = f'(sleep 2; touch "{marker}") & sleep 30'
+    sl.compare(repo, cmd, [("old", "HEAD"), ("new", "HEAD")], timeout=1)
+    time.sleep(3)
+    assert not marker.exists()
+
+
+def test_compare_leaves_other_worktree_records_alone(repo, tmp_path):
+    ext = tmp_path / "ext"
+    git(repo, "worktree", "add", "-q", "--detach", str(ext), "HEAD")
+    ext.rename(tmp_path / "ext-unplugged")  # e.g. a copy on a drive that is not attached
+    sl.compare(repo, "echo hi", [("old", "HEAD"), ("new", "HEAD")])
+    (tmp_path / "ext-unplugged").rename(ext)
+    git(ext, "status")  # raises if compare pruned its record
+
+
+@posix_only
+def test_sigterm_cleans_up_the_worktrees(repo):
+    p = subprocess.Popen([sys.executable, str(SCRIPT), "compare", "--cmd", "sleep 30", "--old", "HEAD",
+                          "--new", "HEAD"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 10
+    while len(git(repo, "worktree", "list").splitlines()) < 2 and time.monotonic() < deadline:
+        time.sleep(0.1)
+    p.send_signal(signal.SIGTERM)
+    p.wait(timeout=10)
+    assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_only_an_exit_code_difference_is_named(repo):
+    old = git(repo, "rev-parse", "HEAD")
+    (repo / "score.py").write_text("import sys\nprint('score 0.80')\nsys.exit(3)\n")
+    git(repo, "commit", "-qam", "exit 3")
+    r = run_script("compare", "--cmd", f"{PY} score.py", "--old", old, "--new", "HEAD", cwd=repo)
+    assert r.returncode == 1
+    assert "EXIT CODE: old 0, new 3" in r.stdout
+
+
+def test_bad_ref_is_found_before_anything_runs(repo, tmp_path):
+    marker = tmp_path / "ran"
+    cmd = f'{PY} -c "open(r\'{marker}\', \'w\')"'
+    r = run_script("compare", "--cmd", cmd, "--old", "HEAD", "--new", "nosuch", cwd=repo)
+    assert r.returncode == 2
+    assert "nosuch" in r.stderr
+    assert not marker.exists()

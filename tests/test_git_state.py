@@ -1,15 +1,10 @@
+import json
+import time
+
+import pytest
+
 import anti_sabotage as sl
-from conftest import git
-
-
-def second_session_push(tmp_path, origin, filename, text):
-    other = tmp_path / "other"
-    git(tmp_path, "clone", "-q", str(origin), str(other))
-    git(other, "config", "user.email", "o@example.com")
-    git(other, "config", "user.name", "o")
-    (other / filename).write_text(text)
-    git(other, "commit", "-qam", "other session edit")
-    git(other, "push", "-q", "origin", "main")
+from conftest import git, run_script, second_session_push
 
 
 def test_not_moved(repo_with_origin):
@@ -78,3 +73,88 @@ def test_init_records_the_remote_base_so_a_stale_local_branch_is_not_moved(tmp_p
     git(repo, "fetch", "-q")  # origin/main is now ahead of local main
     sl.init(repo, base="main")
     assert sl.git_state(repo)["moved"] is False
+
+
+def test_failed_fetch_never_gives_an_all_clear(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    second_session_push(tmp_path, origin, "goal.md", "theirs\n")
+    origin.rename(tmp_path / "gone.git")  # the remote is unreachable now
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 2
+    assert "could not reach the remote, base not checked" in r.stderr
+    assert "does not appear to be a git repository" in r.stderr  # git's reason, not its last line
+    assert "No race found" not in r.stdout
+
+
+def test_hung_fetch_times_out(repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    git(repo, "config", "protocol.ext.allow", "always")
+    git(repo, "remote", "set-url", "origin", "ext::sleep 30")  # a remote that never answers
+    start = time.monotonic()
+    with pytest.raises(SystemExit, match="could not reach the remote"):
+        sl.git_state(repo, fetch_timeout=1)
+    assert time.monotonic() - start < 10
+
+
+def test_no_fetch_says_the_base_was_not_refreshed(repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    r = run_script("git", "--no-fetch", cwd=repo)
+    assert r.returncode == 0
+    assert "not refreshed" in r.stdout
+
+
+def test_overlap_found_when_my_side_renamed_the_file(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    git(repo, "checkout", "-q", "-b", "work")
+    git(repo, "mv", "goal.md", "goal2.md")
+    git(repo, "commit", "-qm", "rename")
+    second_session_push(tmp_path, origin, "goal.md", "their edit\n")
+    assert "goal.md" in sl.git_state(repo)["overlap"]
+
+
+def test_overlap_found_for_an_uncommitted_rename(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    git(repo, "mv", "goal.md", "goal2.md")  # not committed
+    second_session_push(tmp_path, origin, "goal.md", "their edit\n")
+    assert "goal.md" in sl.git_state(repo)["overlap"]
+
+
+def test_moved_message_shows_how_to_read_and_accept(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    second_session_push(tmp_path, origin, "goal.md", "theirs\n")
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 1
+    assert "git log --oneline" in r.stdout
+    assert "anti_sabotage.py accept-base" in r.stdout
+
+
+def test_accept_base_is_the_way_to_clear_moved(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    sl.init(repo, base="main")
+    second_session_push(tmp_path, origin, "goal.md", "theirs\n")
+    assert run_script("git", cwd=repo).returncode == 1
+    assert run_script("git", cwd=repo).returncode == 1  # still moved: nothing cleared it
+    r = run_script("accept-base", cwd=repo)
+    assert r.returncode == 0, r.stderr
+    state = json.loads((repo / ".anti-sabotage/state.json").read_text())
+    assert state["base"]["commit"] == git(repo, "rev-parse", "origin/main")
+    assert run_script("git", cwd=repo).returncode == 0
+
+
+def test_accept_base_without_a_base_is_setup_error(repo):
+    sl.init(repo, base=None)
+    assert run_script("accept-base", cwd=repo).returncode == 2
+
+
+def test_init_with_unknown_base_writes_nothing(repo):
+    r = run_script("init", "--base", "mian", cwd=repo)
+    assert r.returncode == 2
+    assert "mian" in r.stderr
+    assert not (repo / "LEDGER.md").exists()
+    assert not (repo / ".anti-sabotage").exists()

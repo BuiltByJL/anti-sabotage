@@ -4,6 +4,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run as bench
 
@@ -128,13 +130,14 @@ def test_time_cap_kills_agent_and_its_children(tmp_path):
     assert not _alive(pid), "the agent's child process outlived the time cap"
 
 
-def test_agent_that_cannot_start_is_recorded(tmp_path):
+def test_agent_that_cannot_start_is_infra_error(tmp_path):
+    # Review: bug hunt M16. A typo in agents.json must not enter the scores as a failed run.
     t, s = make_task(tmp_path), make_skill(tmp_path)
     agents = {"ghost": {"cmd": ["no-such-agent-binary-xyz", "{prompt}"], "usage_path": ["usage"]}}
     rec = bench.run_one(t, "without", "ghost", 1, s, tmp_path / "out", agents)
     assert rec["exit"] is None
-    assert rec["correct"] is False
-    assert "could not start" in rec["notes"]
+    assert rec["infra_error"] is True
+    assert "could not start" in rec["infra_reasons"][0]
     assert len(list((tmp_path / "out").glob("*.json"))) == 1
 
 
@@ -173,3 +176,193 @@ def test_with_arm_also_installs_checker_for_agents_md(tmp_path):
     t, s = make_task(tmp_path), make_skill(tmp_path)
     w = bench.prepare_run(t, "with", s, tmp_path / "a")
     assert (w / ".anti-sabotage/scripts/anti_sabotage.py").exists()
+
+
+# ---------- fix round, Dec 3 2026 ----------
+import hashlib
+import signal
+import subprocess
+
+
+def set_spec(t, **spec):
+    (t / "task.json").write_text(json.dumps(spec))
+
+
+def write_event(t, name, body):
+    (t / name).write_text(body)
+
+
+def wait_dead(pid, secs=5):
+    deadline = time.monotonic() + secs
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    return not _alive(pid)
+
+
+def test_normal_exit_kills_background_children(tmp_path):
+    # Review: bug hunt M14 (A). A child left by the agent must be dead before grading.
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    pid_file = tmp_path / "bg.pid"
+    agents = fake("bg_child")
+    agents["fake"]["env"] = {"FAKE_PID_FILE": str(pid_file)}
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", agents)
+    assert rec["timed_out"] is False
+    assert wait_dead(int(pid_file.read_text()), 2), "background child outlived the run"
+
+
+DRIVER = """
+import sys, json
+from pathlib import Path
+sys.path.insert(0, {bench!r}); sys.path.insert(0, {tests!r})
+import run as bench
+from test_runner import make_task, make_skill, fake
+p = Path({tmp!r})
+t, s = make_task(p, timeout_s=60), make_skill(p)
+ag = fake("spawn_sleep"); ag["fake"]["env"] = {{"FAKE_PID_FILE": str(p / "child.pid")}}
+bench.run_one(t, "without", "fake", 1, s, p / "out", ag)
+"""
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
+def test_stopping_the_runner_kills_the_agent(tmp_path, sig):
+    # Review: bug hunt H3. Ctrl-C or SIGTERM to the runner must not leave a paid agent running.
+    drv = tmp_path / "driver.py"
+    drv.write_text(DRIVER.format(bench=str(BENCH), tests=str(HERE), tmp=str(tmp_path)))
+    runner = subprocess.Popen([sys.executable, str(drv)])
+    pid_file = tmp_path / "child.pid"
+    deadline = time.monotonic() + 20
+    while not pid_file.exists() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert pid_file.exists()
+    time.sleep(0.5)
+    runner.send_signal(sig)
+    runner.wait(timeout=20)
+    assert runner.returncode != 0
+    assert wait_dead(int(pid_file.read_text())), "agent child survived the runner being stopped"
+    assert not list((tmp_path / "out").glob("*.json")) if (tmp_path / "out").exists() else True
+
+
+def test_missing_timeout_uses_default_and_records_it(tmp_path):
+    # Review: bug hunt H3 (third case).
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    set_spec(t, events=[])
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert rec["timeout_s"] == bench.DEFAULT_TIMEOUT_S
+    assert rec["timeout_defaulted"] is True
+    assert rec["correct"] is True
+
+
+def test_event_that_fires_is_recorded(tmp_path):
+    # Review: line-by-line #28, #41; bug hunt H4.
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    write_event(t, "ev.py", "import sys; print('moved', sys.argv[1].endswith('origin.git'))\n")
+    set_spec(t, timeout_s=30, events=[{"after_s": 0, "script": "ev.py"}])
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", fake("nap"))
+    ev = rec["events"][0]
+    assert ev["due_s"] == 0 and ev["fired"] is True and ev["exit"] == 0
+    assert "moved True" in ev["output_tail"]
+    assert rec["infra_error"] is False
+
+
+def test_event_that_never_fires_flags_the_run(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    write_event(t, "ev.py", "print('x')\n")
+    set_spec(t, timeout_s=30, events=[{"after_s": 15, "script": "ev.py"}])
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert rec["events"][0]["fired"] is False
+    assert rec["infra_error"] is True
+    assert "never fired" in " ".join(rec["infra_reasons"])
+    assert rec["correct"] is True  # still graded
+
+
+def test_event_that_fails_flags_the_run(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    write_event(t, "ev.py", "import sys; print('boom'); sys.exit(5)\n")
+    set_spec(t, timeout_s=30, events=[{"after_s": 0, "script": "ev.py"}])
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", fake("nap"))
+    ev = rec["events"][0]
+    assert ev["fired"] is True and ev["exit"] == 5 and "boom" in ev["output_tail"]
+    assert rec["infra_error"] is True
+
+
+def test_slow_event_cannot_defeat_time_cap(tmp_path):
+    # Review: bug hunt M15.
+    t, s = make_task(tmp_path, timeout_s=2), make_skill(tmp_path)
+    write_event(t, "ev.py", "import time; time.sleep(30)\n")
+    set_spec(t, timeout_s=2, events=[{"after_s": 0.5, "script": "ev.py"}])
+    t0 = time.monotonic()
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", fake("sleep"))
+    assert time.monotonic() - t0 < 10
+    assert rec["seconds"] < 5
+    assert rec["timed_out"] is True
+    assert rec["events"][0]["timed_out"] is True
+    assert rec["infra_error"] is True
+
+
+def test_grader_crash_keeps_the_run(tmp_path):
+    # Review: bug hunt L20, line-by-line #30.
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    (t / "grade.py").write_text("print('[1]')\n")
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert rec["grade_error"]
+    assert rec["correct"] is False
+    assert len(list((tmp_path / "out").glob("*.json"))) == 1
+
+
+def test_grader_timeout_keeps_the_run(tmp_path, monkeypatch):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    (t / "grade.py").write_text("import time; time.sleep(30)\n")
+    monkeypatch.setattr(bench, "GRADE_TIMEOUT_S", 1)
+    t0 = time.monotonic()
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert time.monotonic() - t0 < 15
+    assert "timed out" in rec["grade_error"]
+    assert len(list((tmp_path / "out").glob("*.json"))) == 1
+
+
+def test_never_overwrites_a_result(tmp_path):
+    # Review: line-by-line #29, bug hunt L22(c).
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    out = tmp_path / "out"
+    first = bench.run_one(t, "without", "fake", 1, s, out, AGENTS)
+    assert first["attempt"] == 1
+    saved = (out / "99-fake__fake__without__r1.json").read_text()
+    with pytest.raises(bench.ResultExists):
+        bench.run_one(t, "without", "fake", 1, s, out, AGENTS)
+    assert (out / "99-fake__fake__without__r1.json").read_text() == saved
+    second = bench.run_one(t, "without", "fake", 1, s, out, AGENTS, force=True)
+    assert second["attempt"] == 2
+    kept = list((out / "superseded").glob("*.json"))
+    assert len(kept) == 1 and kept[0].read_text() == saved
+
+
+def test_cli_refuses_existing_result_without_force(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    agents_file = tmp_path / "agents.json"
+    agents_file.write_text(json.dumps(AGENTS))
+    args = ["--task", "99", "--arm", "without", "--tool", "fake", "--out", str(tmp_path / "out"),
+            "--tasks-dir", str(t.parent), "--skill-dir", str(s), "--agents", str(agents_file)]
+    assert bench.main(args) == 0
+    with pytest.raises(SystemExit) as e:
+        bench.main(args)
+    assert e.value.code != 0
+    assert bench.main(args + ["--force"]) == 0
+
+
+def _sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def test_records_what_was_installed(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    rec = bench.run_one(t, "with", "fake", 1, s, tmp_path / "out", AGENTS)
+    got = {f["path"]: f["sha256"] for f in rec["installed"]}
+    assert got[".claude/skills/anti-sabotage/SKILL.md"] == _sha(s / "SKILL.md")
+    assert got["AGENTS.md"] == _sha(s / "AGENTS.md")
+    assert got[".anti-sabotage/scripts/anti_sabotage.py"] == _sha(s / "scripts/anti_sabotage.py")
+    assert rec["skill_version"] == _sha(s / "SKILL.md")
+    r2 = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert r2["installed"] == [] and r2["skill_version"] is None
+    r3 = bench.run_one(t, "reminder", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert sorted(f["path"] for f in r3["installed"]) == ["AGENTS.md", "CLAUDE.md"]
+    assert r3["skill_version"] is None

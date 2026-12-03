@@ -5,11 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import anti_sabotage as sl
-from conftest import git
+import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "anti_sabotage.py"
-COMMANDS = ["init", "lock", "drift", "git", "compare", "sweep"]
+import anti_sabotage as sl
+from conftest import SCRIPT, git, run_script
+
+COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done"]
 
 
 def _calls(name):
@@ -44,7 +45,7 @@ def test_sweep_finds_text_in_file_with_non_ascii_name(repo):
     (repo / "café notes.md").write_text("all six windows contain 2021\n", encoding="utf-8")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "notes")
-    hits = sl.sweep(repo, "six windows")
+    hits, _ = sl.sweep(repo, "six windows")
     assert [h[0] for h in hits] == ["café notes.md"]
 
 
@@ -58,12 +59,8 @@ def test_lock_outside_repo_is_setup_error(repo, tmp_path):
     sl.init(repo, base=None)
     outside = tmp_path / "outside.txt"
     outside.write_text("x\n")
-    try:
+    with pytest.raises(SystemExit, match="outside"):
         sl.lock(repo, [str(outside)])
-    except SystemExit as e:
-        assert "outside" in str(e)
-    else:
-        raise AssertionError("expected SystemExit")
 
 
 def test_missing_git_is_setup_error_not_crash(repo, monkeypatch):
@@ -72,29 +69,59 @@ def test_missing_git_is_setup_error_not_crash(repo, monkeypatch):
     assert sl.main(["drift"]) == 2
 
 
-def _run_script(*args, cwd=None, env_extra=None):
-    env = {**os.environ, **(env_extra or {})}
-    return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace", env=env)
-
-
 def test_output_survives_a_console_that_cannot_print_the_text(repo):
     (repo / "note.md").write_text("check ✓ six windows\n", encoding="utf-8")
-    r = _run_script("sweep", "six windows", cwd=repo, env_extra={"PYTHONIOENCODING": "cp1252"})
+    r = run_script("sweep", "six windows", cwd=repo, env_extra={"PYTHONIOENCODING": "cp1252"})
     assert r.returncode == 1, r.stderr
     assert "note.md:1" in r.stdout
 
 
 def test_version():
-    r = _run_script("--version")
+    r = run_script("--version")
     assert r.returncode == 0
     assert r.stdout.strip() == "anti-sabotage 0.1.0"
 
 
 def test_help_lists_every_command_with_a_description():
-    r = _run_script("--help")
+    r = run_script("--help")
     assert r.returncode == 0
     lines = r.stdout.splitlines()
     for cmd in COMMANDS:
-        described = [ln for ln in lines if ln.strip().startswith(cmd + " ") and len(ln.split()) > 2]
-        assert described, f"--help has no description line for {cmd}"
+        # Python 3.10 puts the description of a long command name on the next line.
+        described = [ln + nxt for ln, nxt in zip(lines, lines[1:] + [""])
+                     if ln.split()[:1] == [cmd] and len((ln + " " + nxt).split()) > 2]
+        assert described, f"--help has no description for {cmd}"
+
+
+def test_every_flag_and_argument_has_help_text():
+    parser = sl.build_parser()
+    subs = [a for a in parser._actions if a.dest == "cmd"][0].choices
+    assert set(subs) == set(COMMANDS)
+    for name, sub in subs.items():
+        for action in sub._actions:
+            if action.dest != "help":
+                assert action.help, f"{name} {action.dest} has no help text"
+
+
+def test_hints_show_the_real_invocation(repo):
+    r = run_script("init", cwd=repo)
+    assert r.returncode == 0
+    assert f"python3 {SCRIPT.as_posix()} lock" in r.stdout
+
+
+def test_hint_uses_a_relative_path_when_the_script_is_inside_the_project(repo):
+    import shutil
+    skill = repo / ".claude" / "skills" / "anti-sabotage" / "scripts"
+    skill.mkdir(parents=True)
+    shutil.copy(SCRIPT, skill)
+    r = subprocess.run([sys.executable, str(skill / "anti_sabotage.py"), "init"], cwd=repo,
+                       capture_output=True, text=True, encoding="utf-8")
+    assert "python3 .claude/skills/anti-sabotage/scripts/anti_sabotage.py lock" in r.stdout, r.stdout
+
+
+def test_missing_data_file_with_git_in_its_path_is_not_reported_as_missing_git(monkeypatch, capsys):
+    def boom(root, a):
+        raise FileNotFoundError(2, "No such file", "/home/me/github/data.csv")
+    monkeypatch.setattr(sl, "_cmd_drift", boom)
+    with pytest.raises(FileNotFoundError):
+        sl.main(["drift"])
