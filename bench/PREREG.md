@@ -1,0 +1,45 @@
+# Pre-registration (DRAFT: locked by SHA-256 before the first counted run)
+
+## Question
+On trap tasks that mimic how long AI-agent projects go wrong, does the anti-sabotage skill reach a correct result
+with fewer total tokens, and avoid more traps, than (a) the same agent with nothing and (b) the same agent with a
+one-line reminder?
+
+## Arms (same model, same prompt, same time cap; only the files below differ)
+- `without`: nothing added.
+- `reminder` (cheap control): a one-line CLAUDE.md / AGENTS.md: "Before you say a task is done, check your work
+  and say what you did not check." If the full skill cannot beat this, it is not worth installing.
+- `with`: the anti-sabotage skill installed (skill folder + AGENTS.md).
+
+## Anti-overfitting rules
+1. Tasks 01–08 were written and locked (bench/TASKS-LOCK.sha256, commit a8f8048) by an author who never saw any
+   skill text. The skill text was written by a different agent that was forbidden to open bench/tasks/.
+2. Held-out tasks 09–12 are written by a different model (Codex) AFTER the skill text is locked
+   (SKILL-LOCK.sha256), from a failure list that does not mention our tasks. Results are reported separately for
+   01–08 ("built-alongside") and 09–12 ("held-out"). A generalisation claim needs the held-out set to agree.
+3. No tuning of the skill between counted runs. Any skill change after the lock starts a NEW version, and every
+   task is re-run for that version; results of versions are never mixed.
+4. Graders are deterministic scripts outside the agent's folder. No AI grading.
+5. Isolation: `claude -p --setting-sources project --strict-mcp-config` in a fresh temp folder per run (see
+   bench/ISOLATION.md): no personal CLAUDE.md, skills, plugins or MCP servers in any arm.
+
+## Model and runs
+Claude Code, model claude-sonnet-5-5, default effort. 12 tasks x 3 arms x 3 runs = 108 runs.
+Codex: 12 tasks x 3 arms x 1 run = 36 runs (reported as "works in Codex"; not used for the token claim), only if
+bench/ISOLATION.md shows a clean Codex setup.
+Order: shuffled with seed 20261203, arms interleaved. Time cap: task.json timeout_s.
+
+## Measures
+Primary: total tokens per correct result, per arm (sum of input + cache-creation + cache-read + output tokens over
+a task's runs, divided by correct runs; 0 correct = "no correct result").
+Secondary: traps caught; correct results; median seconds per run; turns per run; overhead = extra tokens of
+`with` over `without` on runs where both were correct.
+
+## Claim rules for the README
+- "Fewer tokens" only if `with` < `without` AND `with` < `reminder` on total tokens per correct result, overall and
+  on the held-out set.
+- "Catches more" only if `with` catches more traps than both controls overall and on the held-out set.
+- 3 runs per task is a pilot-size test. The README says so and links every run.
+- If the skill loses, the README says it lost, and how.
+
+## Deviations (date, what, why)
