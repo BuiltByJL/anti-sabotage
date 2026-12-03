@@ -6,6 +6,8 @@
       --tool claude --reps 1 --out bench/results
 
 Existing results are skipped, never re-run or overwritten (use run.py --force for one run).
+If any run hits the agent's usage limit, the batch stops (live runs are killed, they write no result)
+and exits 3; re-run the same command after the reset to continue.
 """
 import argparse
 import random
@@ -60,6 +62,16 @@ def _csv(s):
     return [x.strip() for x in s.split(",") if x.strip()]
 
 
+def _stop_all():
+    """Tell every run to stop and kill every live agent (waits up to 15 s for them to go)."""
+    bench.STOP.set()
+    bench.kill_all_live()
+    deadline = time.monotonic() + 15
+    while bench._LIVE and time.monotonic() < deadline:
+        bench.kill_all_live()
+        time.sleep(0.2)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = p.add_mutually_exclusive_group(required=True)
@@ -99,12 +111,13 @@ def main(argv=None):
     bench.STOP.clear()
     old_term = signal.signal(signal.SIGTERM, bench._on_sigterm)
     failures = 0
+    limited = None
     pool = ThreadPoolExecutor(max_workers=max(1, a.parallel))
     try:
         futs = {pool.submit(bench.run_one, task_dirs[task], arm, tool, rep, Path(a.skill_dir), out,
                             agents): (task, tool, arm, rep) for task, tool, arm, rep in todo}
         pending = set(futs)
-        while pending:
+        while pending and limited is None:
             done, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
             for f in done:
                 task, tool, arm, rep = futs[f]
@@ -115,22 +128,29 @@ def main(argv=None):
                           f"trap_caught={rec['trap_caught']}{flag}", flush=True)
                 except bench.ResultExists:
                     print(f"skip {task} {tool} {arm} r{rep}: result exists", flush=True)
+                except bench.UsageLimited as e:
+                    limited = limited or str(e)
                 except Exception as e:  # one broken run must not stop the batch
+                    if limited is not None and isinstance(e, bench.RunnerStopped):
+                        continue  # stopped because of the limit: not a failure, no result
                     failures += 1
                     print(f"FAILED {task} {tool} {arm} r{rep}: {type(e).__name__}: {e}", flush=True)
+        if limited is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+            _stop_all()
+            pool.shutdown(wait=True)  # stopped runs raise RunnerStopped and write no result
+            print(f"STOPPED: usage limit: {limited}. Finished results are kept; "
+                  "re-run the same command after the reset to continue.", flush=True)
+            return 3
     except (KeyboardInterrupt, bench.RunnerStopped):
-        bench.STOP.set()
         pool.shutdown(wait=False, cancel_futures=True)
-        bench.kill_all_live()
-        deadline = time.monotonic() + 15
-        while bench._LIVE and time.monotonic() < deadline:
-            bench.kill_all_live()
-            time.sleep(0.2)
+        _stop_all()
         print("stopped: every running agent was killed; finished results are kept", file=sys.stderr)
         return 130
     finally:
         signal.signal(signal.SIGTERM, old_term)
         pool.shutdown(wait=True)
+        bench.STOP.clear()  # so later runs in the same process (tests) are not stopped at once
     return 1 if failures else 0
 
 

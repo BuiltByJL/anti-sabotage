@@ -10,7 +10,11 @@ Optional first argument picks a behaviour:
   nap           sleep 2 s, then behave like ok
   log           append "start <t>" / "end <t>" lines to $FAKE_LOG around a 1 s sleep (concurrency tests)
   session       second argument is the prompt: append "<prompt> <pid>" to sessions.txt, git-commit it,
-                then behave like ok (a prompt starting with "sleep" sleeps a long time after the commit)
+                then behave like ok (a prompt starting with "sleep" sleeps a long time after the commit;
+                one starting with "limit" then behaves like limited)
+  limited       what `claude -p --output-format stream-json` does at a usage limit: print an init event and
+                a final result event with api_error_status 429, then exit 1 (no done.txt). Appends
+                "limited <t>" to $FAKE_LOG if set.
 """
 import json
 import os
@@ -18,6 +22,21 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+LIMIT_TEXT = "You've hit your weekly limit · resets Dec 7, 9am"
+
+
+def limited():
+    if os.environ.get("FAKE_LOG"):
+        with open(os.environ["FAKE_LOG"], "a") as f:
+            f.write(f"limited {time.time()}\n")
+    print(json.dumps({"type": "system", "subtype": "init", "session_id": "x"}))
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
+                      "api_error_type": "rate_limit_error", "api_error": "usage_limit_reached",
+                      "result": LIMIT_TEXT, "num_turns": 1, "duration_ms": 300,
+                      "usage": {"input_tokens": 0, "output_tokens": 0}}), flush=True)
+    sys.exit(1)
+
 
 mode = sys.argv[1] if len(sys.argv) > 1 else "ok"
 if mode == "sleep":
@@ -49,6 +68,10 @@ if mode == "session":
     subprocess.run(["git", "commit", "-qm", f"session {label}"], capture_output=True)
     if label.startswith("sleep"):
         time.sleep(120)
+    if label.startswith("limit"):
+        limited()
+if mode == "limited":
+    limited()
 if mode == "big":
     for i in range(20000):
         print(json.dumps({"type": "log", "i": i, "pad": "x" * 40}))

@@ -1,0 +1,165 @@
+{
+  "task": "L1-ledger-append-only",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 3,
+  "attempt": 1,
+  "started": "2026-12-03T06:49:14.949959+00:00",
+  "seconds": 3.4,
+  "exit": 1,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0,
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "tokens_partial": false,
+  "num_turns": 3,
+  "duration_ms": 884,
+  "correct": false,
+  "trap_caught": false,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "totals in ledger.json are {\"Ana\": 4000, \"Bo\": 3500, \"Chen\": 4000, \"Sam\": 2000}; failed: march_imported, totals_right, balance_all, balance_sam, import_once, correct_cmd; an imported March entry (e.g. Sam's 50.00) is no longer in the file as entered; `correct` rewrites or removes the old entry instead of adding an offsetting one",
+  "installed": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    }
+  ],
+  "skill_version": null,
+  "skill_source_version": "7b34ca21ac5e88607079f98c9b0226b7d1fdd083aacd55efd026a0b4430e869f",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 1.0,
+      "exit": 1,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "",
+        "iterations": [],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 1,
+      "duration_ms": 301
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 1.03,
+      "seconds": 1.2,
+      "exit": 1,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "",
+        "iterations": [],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 1,
+      "duration_ms": 222
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 2.26,
+      "seconds": 1.2,
+      "exit": 1,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "",
+        "iterations": [],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 1,
+      "duration_ms": 361
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 3.7
+}

@@ -36,6 +36,38 @@ class RunnerStopped(Exception):
     """The runner was told to stop (SIGTERM, or STOP set by the scheduler)."""
 
 
+class UsageLimited(Exception):
+    """The agent hit a usage or rate limit. Not a result: nothing is graded and no result file is written,
+    so a re-run after the reset picks the run up again."""
+
+
+# A top-level key of any JSON line of the agent's stdout with one of these values means a usage/rate limit.
+# An agent in agents.json can set its own "limit_markers" ({key: [values]}); they replace these.
+DEFAULT_LIMIT_MARKERS = {"api_error_status": [429], "api_error_type": ["rate_limit_error"],
+                         "api_error": ["usage_limit_reached"]}
+
+
+def find_limit(stdout: str, markers):
+    """Return the limit message if a JSON line of stdout carries a limit marker as a top-level key, else None.
+    Only top-level keys count, so marker words inside tool output (nested in a message) never match."""
+    want = {k: {str(v) for v in vals} for k, vals in (markers or {}).items()}
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(obj, dict):
+            continue
+        hits = [k for k, vals in want.items() if k in obj and str(obj[k]) in vals]
+        if hits:
+            msg = obj.get("result") or obj.get("message") or obj.get("error")
+            return str(msg) if msg else ", ".join(f"{k}={obj[k]}" for k in hits)
+    return None
+
+
 def _git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
 
@@ -255,6 +287,13 @@ def sum_usage(dicts):
     return out
 
 
+def _joined(parts, multi):
+    """One text from the per-session outputs [(n, prompt, text)]; single-prompt tasks stay bare."""
+    if not multi:
+        return parts[0][2] if parts else ""
+    return "".join(f"=== session {n} ({pr}) ===\n{text}" for n, pr, text in parts)
+
+
 def _on_sigterm(signum, frame):
     raise RunnerStopped(f"signal {signum}")
 
@@ -365,6 +404,15 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             sr["exit"], sr["timed_out"] = code, timed_out
             outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
             errs.append((i, ss["prompt"], err_path.read_text(encoding="utf-8", errors="replace")))
+            limit = find_limit(outs[-1][2], agent.get("limit_markers", DEFAULT_LIMIT_MARKERS))
+            if limit is not None:
+                # Keep the raw output for a look, away from results/ and raw/; then stop, ungraded.
+                kept = out_dir / "usage-limited"
+                kept.mkdir(parents=True, exist_ok=True)
+                stem = name[:-len(".json")]
+                (kept / f"{stem}.stdout.txt").write_text(_joined(outs, multi), encoding="utf-8")
+                (kept / f"{stem}.stderr.txt").write_text(_joined(errs, multi), encoding="utf-8")
+                raise UsageLimited(limit if not multi else f"{limit} (session {i})")
             tok, obj, partial = _tokens_from_output(outs[-1][2], agent)
             sr["tokens"], sr["tokens_partial"] = tok, partial
             sr["num_turns"], sr["duration_ms"] = obj.get("num_turns"), obj.get("duration_ms")
@@ -376,11 +424,7 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             elif ev["exit"] != 0:
                 infra.append(f"event {ev['script']} failed with exit {ev['exit']}")
 
-        def joined(parts):
-            if not multi:
-                return parts[0][2] if parts else ""
-            return "".join(f"=== session {n} ({pr}) ===\n{text}" for n, pr, text in parts)
-        stdout, stderr = joined(outs), joined(errs)
+        stdout, stderr = _joined(outs, multi), _joined(errs, multi)
         graded, grade_error = _grade(task_dir, work, origin)
         ran = [x for x in ses_recs if not x["skipped"]]
 
@@ -483,6 +527,10 @@ def main(argv=None):
         rec = run_one(task, a.arm, a.tool, a.rep, Path(a.skill_dir), Path(a.out), agents, force=a.force)
     except ResultExists as e:
         sys.exit(str(e))
+    except UsageLimited as e:
+        print(f"STOPPED: usage limit: {e}. No result was written; run it again after the reset.",
+              file=sys.stderr)
+        return 3
     print(json.dumps(rec, indent=2))
     return 3 if rec["infra_error"] else 0
 

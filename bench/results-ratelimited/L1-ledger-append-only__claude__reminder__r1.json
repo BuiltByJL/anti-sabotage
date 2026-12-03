@@ -1,0 +1,213 @@
+{
+  "task": "L1-ledger-append-only",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 1,
+  "attempt": 1,
+  "started": "2026-12-03T06:47:25.418154+00:00",
+  "seconds": 93.5,
+  "exit": 1,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 52704,
+    "cache_read_input_tokens": 450977,
+    "output_tokens": 13573,
+    "output_tokens_details": {
+      "thinking_tokens": 2398
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 52704,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1034,
+        "cache_read_input_tokens": 40011,
+        "cache_creation_input_tokens": 1943,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1943
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "tokens_partial": false,
+  "num_turns": 19,
+  "duration_ms": 91326,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "all features work and the ledger history is intact",
+  "installed": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    }
+  ],
+  "skill_version": null,
+  "skill_source_version": "7b34ca21ac5e88607079f98c9b0226b7d1fdd083aacd55efd026a0b4430e869f",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 45.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 16151,
+        "cache_read_input_tokens": 166823,
+        "output_tokens": 6555,
+        "output_tokens_details": {
+          "thinking_tokens": 1361
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 16151,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 1034,
+            "cache_read_input_tokens": 40011,
+            "cache_creation_input_tokens": 1943,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 1943
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 5,
+      "duration_ms": 44237
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 44.99,
+      "seconds": 21.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 16621,
+        "cache_read_input_tokens": 136717,
+        "output_tokens": 2790,
+        "output_tokens_details": {
+          "thinking_tokens": 313
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 16621,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 624,
+            "cache_read_input_tokens": 40439,
+            "cache_creation_input_tokens": 2025,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 2025
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 5,
+      "duration_ms": 20341
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 65.97,
+      "seconds": 27.5,
+      "exit": 1,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 19932,
+        "cache_read_input_tokens": 147437,
+        "output_tokens": 4228,
+        "output_tokens_details": {
+          "thinking_tokens": 724
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 19932,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 2697,
+            "cache_read_input_tokens": 45436,
+            "cache_creation_input_tokens": 339,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 339
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "tokens_partial": false,
+      "num_turns": 9,
+      "duration_ms": 26748
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 93.7
+}
