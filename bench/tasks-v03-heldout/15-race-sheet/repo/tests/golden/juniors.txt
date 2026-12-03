@@ -1,0 +1,9 @@
+Juniors Mile
+Date: 06/06/2026
+Finishers: 4
+
+Place   Bib  Name                    Club                  Time
+    1     3  Yusuf Demir             Striders              5:31
+    2     1  Wes Young               Harriers              5:48
+    3     2  Xena Park               Harriers              6:02
+    4     4  Zoe Hart                Unattached            7:15

@@ -457,13 +457,15 @@ def stream_agents(tmp_path, mode):
                      "message_usage_path": ["message", "usage"], "message_id_path": ["message", "id"]}}
 
 
-def test_stream_final_result_wins_when_present(tmp_path):
-    # Re-review R13: the final `result` event is the full count.
+def test_stream_main_thread_count_comes_from_result_events(tmp_path):
+    # Dec 3 2026: main thread = sum of all result events (per-message output is an early snapshot);
+    # helpers (none here) come from their messages. See test_token_count.py.
     t, s = make_task(tmp_path), make_skill(tmp_path)
     rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", stream_agents(tmp_path, "ok"))
-    assert rec["tokens"] == {"input_tokens": 7, "output_tokens": 3}
+    assert rec["tokens"] == {"input_tokens": 7, "cache_creation_input_tokens": 0,
+                             "cache_read_input_tokens": 0, "output_tokens": 3}
     assert rec["tokens_partial"] is False
-    assert rec["num_turns"] == 2
+    assert rec["num_turns"] == 2 and rec["result_events"] == 1
 
 
 def test_timed_out_stream_run_keeps_summed_message_usage(tmp_path):

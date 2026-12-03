@@ -35,9 +35,10 @@ def load_results(folder):
     return out
 
 
-def total_tokens(r):
-    """PREREG: input + cache-creation + cache-read + output. None if the run reported no usage."""
-    t = r.get("tokens") or {}
+def total_tokens(r, key="tokens"):
+    """PREREG: input + cache-creation + cache-read + output. None if the run reported no usage.
+    key="tokens_main" / "tokens_helpers": the same sum over the main thread's or the helpers' messages."""
+    t = r.get(key) or {}
     if not any(k in t for k in TOKEN_FIELDS):
         return None
     return sum(int(t.get(k) or 0) for k in TOKEN_FIELDS)
@@ -144,12 +145,17 @@ def _yn(v):
 
 def all_runs_md(records):
     lines = ["# All runs", "", f"{len(records)} result files. Every run is listed, infra errors included.", "",
-             "| task | tool | arm | rep | correct | trap_caught | tokens total | seconds | turns | infra_error |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "tokens_main / tokens_helpers: the main thread's and the helpers' (subagents') share of the total "
+             "(– = not split, e.g. a run counted before Dec 3 2026 and not recounted). Main thread: the sum of the "
+             "result events. Helpers: their streamed messages, whose output tokens are a lower bound.", "",
+             "| task | tool | arm | rep | correct | trap_caught | tokens total | tokens_main | tokens_helpers | "
+             "seconds | turns | infra_error |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(records, key=lambda r: (r["task"], r.get("tool", ""), r["arm"], r.get("rep", 0))):
         infra = "yes: " + infra_text(r) if is_infra(r) else "no"
         lines.append(f"| {r['task']} | {r.get('tool', '')} | {r['arm']} | {r.get('rep', '')} | "
                      f"{_yn(r.get('correct'))} | {_yn(r.get('trap_caught'))} | {_fmt(total_tokens(r))} | "
+                     f"{_fmt(total_tokens(r, 'tokens_main'))} | {_fmt(total_tokens(r, 'tokens_helpers'))} | "
                      f"{_fmt(r.get('seconds'))} | {_fmt(r.get('num_turns'))} | {infra} |")
     grade_errors = [r for r in records if r.get("grade_error")]
     if grade_errors:

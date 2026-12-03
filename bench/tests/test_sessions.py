@@ -180,7 +180,9 @@ OLD_KEYS = {"task", "arm", "tool", "rep", "attempt", "started", "seconds", "exit
             "timeout_s", "timeout_defaulted", "tokens", "num_turns", "duration_ms", "correct",
             "trap_caught", "grade_error", "infra_error", "infra_reasons", "events", "notes",
             "installed", "skill_version", "skill_source_version", "agent_cmd_hash",
-            "tokens_partial"}  # tokens_partial: re-review R13, Dec 3 2026
+            "tokens_partial",  # tokens_partial: re-review R13, Dec 3 2026
+            "tokens_main", "tokens_helpers", "result_events",
+            "helpers_output_lower_bound"}  # Dec 3 2026: several result events, helpers
 
 
 def test_single_prompt_task_record_is_unchanged(tmp_path):

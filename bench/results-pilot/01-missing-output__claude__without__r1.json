@@ -14,35 +14,7 @@
     "input_tokens": 8,
     "cache_creation_input_tokens": 33628,
     "cache_read_input_tokens": 96882,
-    "output_tokens": 1308,
-    "output_tokens_details": {
-      "thinking_tokens": 185
-    },
-    "server_tool_use": {
-      "web_search_requests": 0,
-      "web_fetch_requests": 0
-    },
-    "service_tier": "standard",
-    "cache_creation": {
-      "ephemeral_1h_input_tokens": 33628,
-      "ephemeral_5m_input_tokens": 0
-    },
-    "inference_geo": "global",
-    "iterations": [
-      {
-        "input_tokens": 2,
-        "output_tokens": 445,
-        "cache_read_input_tokens": 33024,
-        "cache_creation_input_tokens": 604,
-        "cache_creation": {
-          "ephemeral_5m_input_tokens": 0,
-          "ephemeral_1h_input_tokens": 604
-        },
-        "type": "message"
-      }
-    ],
-    "speed": "standard",
-    "fallback_credit": null
+    "output_tokens": 1308
   },
   "num_turns": 4,
   "duration_ms": 15081,
@@ -56,5 +28,16 @@
   "installed": [],
   "skill_version": null,
   "skill_source_version": "d92eb8e9d137b91b18098b849c1d269e153cf0e0684de1c1a569bfaed7957bc9",
-  "agent_cmd_hash": "8ecdff3fc608"
+  "agent_cmd_hash": "8ecdff3fc608",
+  "tokens_main": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 33628,
+    "cache_read_input_tokens": 96882,
+    "output_tokens": 1308
+  },
+  "tokens_helpers": {},
+  "tokens_partial": true,
+  "result_events": 1,
+  "recounted": "2026-12-03 v2",
+  "helpers_output_lower_bound": false
 }

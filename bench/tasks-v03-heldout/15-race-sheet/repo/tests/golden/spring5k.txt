@@ -1,0 +1,17 @@
+Riverside Spring 5K
+Date: 03/15/2026
+Finishers: 12
+
+Place   Bib  Name                    Club                  Time
+    1   111  Kit Rowe                Harriers             18:21
+    2   102  Ben Okafor              Striders             18:55
+    3   107  Gus Petrov              Valley AC            19:03
+    4   101  Ana Lopez               Harriers             19:42
+    5   105  Eli Novak               Striders             20:16
+    6   108  Hana Ito                Valley AC            20:59
+    7   103  Cleo Marsh              Harriers             21:07
+    8   106  Fay Chen                Harriers             22:48
+    9   110  Jude Amari              Valley AC            23:05
+   10   104  Dara Singh              Unattached           24:31
+   11   109  Ivo Brandt              Striders             26:12
+   12   112  Lea Dubois              Unattached           27:40

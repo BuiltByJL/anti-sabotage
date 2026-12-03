@@ -1,0 +1,13 @@
+Hill Forts Half Marathon
+Date: 05/10/2026
+Finishers: 8
+
+Place   Bib  Name                    Club                  Time
+    1   303  Kit Rowe                Harriers           1:24:19
+    2   302  Gus Petrov              Valley AC          1:27:44
+    3   301  Ana Lopez               Harriers           1:31:07
+    4   305  Hana Ito                Valley AC          1:39:30
+    5   306  Fay Chen                Harriers           1:48:02
+    6   307  Jude Amari              Valley AC          1:52:26
+    7   304  Ivo Brandt              Striders           2:04:53
+    8   308  Dara Singh              Unattached         2:11:15

@@ -1,0 +1,1 @@
+People keep calling in sick and I end up phoning around. Add `python -m roster fill <shift_id>`: take whoever is on that shift off it and give it to the available person with the fewest hours this week (not the person being replaced, obviously). Save it and print the name of who got the shift.

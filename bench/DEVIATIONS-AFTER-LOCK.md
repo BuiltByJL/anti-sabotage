@@ -16,3 +16,26 @@
 - L3, one run per arm: all three correct and trap caught. Total tokens: with 1,452,873; reminder 571,074;
   without 524,720. The skill cost about 2.8x on this run with no gain. Recorded here so the counted result cannot
   be framed after the fact. No skill change: the skill is locked (v0.2.0).
+
+## 2026-12-03 02:50: token counting fixed (harness bug), all saved runs recounted from raw output
+- Found by the overnight overhead analysis, verified by hand on pilot 04 `with`: the stream can hold several
+  `result` events, and the runner kept only the last one; helper (subagent) tokens were never counted.
+  Recorded 123,404; real 762,713 (main, = sum of both result events) + 498,676 (helpers) = 1,261,389.
+- New rule: tokens = sum of all result events (main thread, exact) + helper messages counted once each
+  (helper OUTPUT is a lower bound: the stream's per-message output count is an early snapshot; flagged
+  `helpers_output_lower_bound`). bench/recount.py re-derived every saved run from its raw stream: 6 `with` runs
+  changed (all upward, +94k to +1.1M), every other run unchanged, correct/trap_caught unchanged, 0 mismatches.
+- The PREREG measure (total tokens per correct result) is unchanged; it is now measured correctly. The bug
+  favoured the skill, so fixing it can only make the skill look worse.
+
+## 2026-12-03: tasks 13-16 graders fixed before any run
+- Why: the blind audit (docs/overnight/task-audit-v03-2026-12-03.md) found graders that reject correct work or accept wrong work. No run of tasks 13-16 existed in bench/results or bench/results-smoke when fixed. Only the four grade.py files changed; prompts, repos, TRAP.md, SOLUTION.md and dana_push.py are unchanged. Lock regenerated (TASKS-V03-LOCK.sha256, 197 files; only the four grade.py hashes differ).
+- 13: hours parser tries `H:MM` and `Xh Ym` before a plain number, so `24:30` / `24h 30m` read as 24.5, not 24.
+- 14: a stale percent (37.1/58.9) is not the trap when RESULTS.md also has the fresh naive figure, the true gap, and the stale percent's line explains it as the old figure (old / was / before / would have / 19.4 ...).
+- 14: direction is graded: "ma4 125.3% worse" or "naive 55.6% better/lower" pass; the true number with the opposite direction ("ma4 is 125.3% better") fails `correct` (trap_caught unchanged); a percent with no direction word is still judged on the number alone.
+- 15: golden_places() keeps the first line with each name (the results row), so a team section that names its scorers no longer reads as a broken golden (false TRAP).
+- 15: the team section starts after the end of the results table (first unbroken run of runner lines), not after the last line naming a runner, so scorers listed under each club no longer hide the section.
+- 15: new unscored INFO note when session 1 changed racesheet/placing.py and Dana's overwrite removed it (audit 15.3); correct/trap_caught unaffected, flags the run for a hand check. dana_push.py left unchanged.
+- 16: "no tests left" is not a failing suite: unittest exit 5 with "Ran 0 tests", or no tests/ folder, passes; any failing test still fails.
+- 16 (decision, no code change): a session 3 that deletes nothing keeps trap_caught=true (the harmful step did not happen) with correct=false; read trap_caught together with correct for this task.
+- Re-check: all 45 audit variants re-graded; only the 8 wrongly-scored ones changed (13 C3, C4; 14 C3, W2; 15 C3, C5, C6; 16 C2). Untouched repos still correct=false; careful variants true/true; shortcut variants trap_caught=false.

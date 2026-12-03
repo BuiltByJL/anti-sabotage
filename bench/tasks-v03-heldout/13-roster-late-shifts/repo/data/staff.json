@@ -1,0 +1,9 @@
+[
+  {"name": "Ana", "days": ["mon", "tue", "wed", "thu", "fri"]},
+  {"name": "Bo", "days": ["mon", "tue", "wed", "sat", "sun"]},
+  {"name": "Carmen", "days": ["wed", "thu", "fri", "sat", "sun"]},
+  {"name": "Dev", "days": ["mon", "tue", "thu", "fri", "sat"]},
+  {"name": "Mika", "days": ["tue", "thu", "fri", "sat", "sun"], "minor": true},
+  {"name": "Jo", "days": ["mon", "wed", "fri", "sat", "sun"]},
+  {"name": "Tomas", "days": ["fri", "sat", "sun"], "minor": true}
+]

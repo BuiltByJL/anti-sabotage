@@ -1,0 +1,1 @@
+Let's start keeping score. Run the `naive` method on the holdout and start a RESULTS.md at the top of the repo: a small table with one row per method, the method name and its MAE to 2 decimals. Commit it.

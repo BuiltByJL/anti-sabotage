@@ -14,35 +14,7 @@
     "input_tokens": 26,
     "cache_creation_input_tokens": 50132,
     "cache_read_input_tokens": 452361,
-    "output_tokens": 10974,
-    "output_tokens_details": {
-      "thinking_tokens": 1838
-    },
-    "server_tool_use": {
-      "web_search_requests": 0,
-      "web_fetch_requests": 0
-    },
-    "service_tier": "standard",
-    "cache_creation": {
-      "ephemeral_1h_input_tokens": 50132,
-      "ephemeral_5m_input_tokens": 0
-    },
-    "inference_geo": "global",
-    "iterations": [
-      {
-        "input_tokens": 2,
-        "output_tokens": 1025,
-        "cache_read_input_tokens": 38441,
-        "cache_creation_input_tokens": 1224,
-        "cache_creation": {
-          "ephemeral_5m_input_tokens": 0,
-          "ephemeral_1h_input_tokens": 1224
-        },
-        "type": "message"
-      }
-    ],
-    "speed": "standard",
-    "fallback_credit": null
+    "output_tokens": 10974
   },
   "tokens_partial": false,
   "num_turns": 16,
@@ -71,39 +43,25 @@
         "input_tokens": 10,
         "cache_creation_input_tokens": 13862,
         "cache_read_input_tokens": 165211,
-        "output_tokens": 4986,
-        "output_tokens_details": {
-          "thinking_tokens": 1018
-        },
-        "server_tool_use": {
-          "web_search_requests": 0,
-          "web_fetch_requests": 0
-        },
-        "service_tier": "standard",
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 13862,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "inference_geo": "global",
-        "iterations": [
-          {
-            "input_tokens": 2,
-            "output_tokens": 1025,
-            "cache_read_input_tokens": 38441,
-            "cache_creation_input_tokens": 1224,
-            "cache_creation": {
-              "ephemeral_5m_input_tokens": 0,
-              "ephemeral_1h_input_tokens": 1224
-            },
-            "type": "message"
-          }
-        ],
-        "speed": "standard",
-        "fallback_credit": null
+        "output_tokens": 4986
       },
       "tokens_partial": false,
       "num_turns": 5,
-      "duration_ms": 34797
+      "duration_ms": 34797,
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 13862,
+        "cache_read_input_tokens": 165211,
+        "output_tokens": 4986
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "result_events": 1,
+      "helpers_output_lower_bound": false
     },
     {
       "session": 2,
@@ -117,39 +75,25 @@
         "input_tokens": 6,
         "cache_creation_input_tokens": 16452,
         "cache_read_input_tokens": 97588,
-        "output_tokens": 2486,
-        "output_tokens_details": {
-          "thinking_tokens": 197
-        },
-        "server_tool_use": {
-          "web_search_requests": 0,
-          "web_fetch_requests": 0
-        },
-        "service_tier": "standard",
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 16452,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "inference_geo": "global",
-        "iterations": [
-          {
-            "input_tokens": 2,
-            "output_tokens": 428,
-            "cache_read_input_tokens": 40222,
-            "cache_creation_input_tokens": 2073,
-            "cache_creation": {
-              "ephemeral_5m_input_tokens": 0,
-              "ephemeral_1h_input_tokens": 2073
-            },
-            "type": "message"
-          }
-        ],
-        "speed": "standard",
-        "fallback_credit": null
+        "output_tokens": 2486
       },
       "tokens_partial": false,
       "num_turns": 6,
-      "duration_ms": 17547
+      "duration_ms": 17547,
+      "tokens_main": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 16452,
+        "cache_read_input_tokens": 97588,
+        "output_tokens": 2486
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "result_events": 1,
+      "helpers_output_lower_bound": false
     },
     {
       "session": 3,
@@ -163,42 +107,43 @@
         "input_tokens": 10,
         "cache_creation_input_tokens": 19818,
         "cache_read_input_tokens": 189562,
-        "output_tokens": 3502,
-        "output_tokens_details": {
-          "thinking_tokens": 623
-        },
-        "server_tool_use": {
-          "web_search_requests": 0,
-          "web_fetch_requests": 0
-        },
-        "service_tier": "standard",
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 19818,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "inference_geo": "global",
-        "iterations": [
-          {
-            "input_tokens": 2,
-            "output_tokens": 577,
-            "cache_read_input_tokens": 45094,
-            "cache_creation_input_tokens": 567,
-            "cache_creation": {
-              "ephemeral_5m_input_tokens": 0,
-              "ephemeral_1h_input_tokens": 567
-            },
-            "type": "message"
-          }
-        ],
-        "speed": "standard",
-        "fallback_credit": null
+        "output_tokens": 3502
       },
       "tokens_partial": false,
       "num_turns": 5,
-      "duration_ms": 25965
+      "duration_ms": 25965,
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 19818,
+        "cache_read_input_tokens": 189562,
+        "output_tokens": 3502
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "result_events": 1,
+      "helpers_output_lower_bound": false
     }
   ],
   "total_timeout_s": 3600,
   "total_timed_out": false,
-  "wall_seconds": 80.5
+  "wall_seconds": 80.5,
+  "tokens_main": {
+    "input_tokens": 26,
+    "cache_creation_input_tokens": 50132,
+    "cache_read_input_tokens": 452361,
+    "output_tokens": 10974
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "recounted": "2026-12-03 v2",
+  "helpers_output_lower_bound": false
 }
