@@ -76,7 +76,7 @@ def test_writes_all_runs_and_summary_with_sets_separate(tmp_path):
     summary = (out / "SUMMARY.md").read_text()
     for head in ["Tasks 01–08", "Tasks 09–12", "Overall"]:
         assert head in summary
-    assert "Infra-error runs excluded: 1" in summary
+    assert "Runs left out (infra or grader errors, excluded tasks): 1" in summary
     assert "no correct result" in summary
     assert "tokens per correct" in summary.lower()
 
@@ -116,7 +116,7 @@ def test_grade_error_runs_are_infra(tmp_path):
     all_runs = (out / "ALL-RUNS.md").read_text()
     row = [l for l in all_runs.splitlines() if l.startswith("| 01-a") and "| 2 |" in l][0]
     assert "yes" in row.split("|")[-2] and "grade" in row.split("|")[-2]
-    assert "Infra-error runs excluded: 1" in (out / "SUMMARY.md").read_text()
+    assert "Runs left out (infra or grader errors, excluded tasks): 1" in (out / "SUMMARY.md").read_text()
 
 
 def test_missing_tokens_make_tokens_per_correct_incomplete(tmp_path):
@@ -153,3 +153,15 @@ def test_partial_token_counts_are_marked_lower_bound(tmp_path):
     part_ok["tokens_partial"] = True
     assert summ.overhead([rec("01-a", "with", 1, toks=100), part_ok,
                           rec("01-a", "without", 1, toks=10)]) == (90, 1)
+
+
+def test_excluded_task_04_is_left_out_of_every_measure(tmp_path):
+    # bench/DEVIATIONS-AFTER-LOCK.md: task 04's event races fast agents, so only slow runs would count.
+    rs = [rec("01-a", "with", 1, toks=100), rec("04-base-moves", "with", 1, toks=5)]
+    m = summ.measures(rs)
+    assert m["with"]["runs"] == 1 and m["with"]["tokens_per_correct"] == 100
+    out = tmp_path / "results"
+    write(out, rs)
+    assert summ.main([str(out)]) == 0
+    row = [l for l in (out / "ALL-RUNS.md").read_text().splitlines() if l.startswith("| 04-base-moves")][0]
+    assert "excluded" in row and "DEVIATIONS-AFTER-LOCK" in row

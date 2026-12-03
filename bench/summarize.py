@@ -43,13 +43,23 @@ def total_tokens(r):
     return sum(int(t.get(k) or 0) for k in TOKEN_FIELDS)
 
 
+# Tasks left out of every measure after the lock, with the reason (bench/DEVIATIONS-AFTER-LOCK.md).
+EXCLUDED_TASKS = {"04": "task excluded: its timed event races fast agents (bench/DEVIATIONS-AFTER-LOCK.md)"}
+
+
+def excluded(r):
+    return EXCLUDED_TASKS.get(str(r.get("task", "")).split("-")[0])
+
+
 def is_infra(r):
-    """Left out of every measure: an infra error, or a grader error."""
-    return bool(r.get("infra_error") or r.get("grade_error"))
+    """Left out of every measure: an infra error, a grader error, or an excluded task."""
+    return bool(r.get("infra_error") or r.get("grade_error") or excluded(r))
 
 
 def infra_text(r):
     reasons = list(r.get("infra_reasons") or [])
+    if excluded(r):
+        reasons.insert(0, excluded(r))
     if r.get("grade_error"):
         reasons.append(f"grade error: {r['grade_error']}")
     return "; ".join(reasons)
@@ -168,7 +178,7 @@ def summary_md(records):
                 continue
             m = measures(rs)
             infra = sum(v["infra_excluded"] for v in m.values())
-            lines += [f"Runs: {len(rs)}. Infra-error runs excluded: {infra}.", "",
+            lines += [f"Runs: {len(rs)}. Runs left out (infra or grader errors, excluded tasks): {infra}.", "",
                       "| arm | runs counted | infra excluded | correct | traps caught | total tokens | "
                       "tokens per correct | median seconds | median turns |",
                       "|---|---|---|---|---|---|---|---|---|"]

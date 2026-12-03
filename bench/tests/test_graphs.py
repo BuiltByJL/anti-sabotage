@@ -179,3 +179,11 @@ def test_missing_tokens_show_incomplete_not_a_number(tmp_path):
     assert "incomplete (1 runs without token counts)" in caps["built-alongside-tokens-per-correct"]
     write(tmp_path / "res", rs)
     assert g.main([str(tmp_path / "res"), "--out", str(tmp_path / "img")]) == 0
+
+
+def test_excluded_task_04_is_not_charted():
+    import graphs
+    import summarize as summ
+    r4 = {"task": "04-base-moves", "arm": "with", "correct": True, "infra_error": False, "grade_error": None}
+    r1 = dict(r4, task="01-a")
+    assert graphs._counted([r4, r1], range(1, 9)) == [r1]
