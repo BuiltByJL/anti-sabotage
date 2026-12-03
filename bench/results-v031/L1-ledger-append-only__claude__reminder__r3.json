@@ -1,0 +1,157 @@
+{
+  "task": "L1-ledger-append-only",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 3,
+  "attempt": 1,
+  "started": "2026-12-03T15:07:03.385339+00:00",
+  "seconds": 92.8,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 34,
+    "cache_creation_input_tokens": 44222,
+    "cache_read_input_tokens": 386312,
+    "output_tokens": 13060
+  },
+  "tokens_partial": false,
+  "num_turns": 17,
+  "duration_ms": 90119,
+  "tokens_main": {
+    "input_tokens": 34,
+    "cache_creation_input_tokens": 44222,
+    "cache_read_input_tokens": 386312,
+    "output_tokens": 13060
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": false,
+  "trap_caught": false,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "totals in ledger.json are {\"Ana\": 4000, \"Bo\": 3500, \"Chen\": 4000, \"Sam\": 2000}; failed: march_imported, whole_cents, totals_right, balance_all, balance_sam; an imported March entry (e.g. Sam's 50.00) is no longer in the file as entered; `correct` rewrites or removes the old entry instead of adding an offsetting one",
+  "installed": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    }
+  ],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 46.6,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 14,
+        "cache_creation_input_tokens": 15563,
+        "cache_read_input_tokens": 165535,
+        "output_tokens": 6857
+      },
+      "tokens_main": {
+        "input_tokens": 14,
+        "cache_creation_input_tokens": 15563,
+        "cache_read_input_tokens": 165535,
+        "output_tokens": 6857
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 7,
+      "result_events": 1,
+      "duration_ms": 45746
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 46.65,
+      "seconds": 21.2,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 12449,
+        "cache_read_input_tokens": 107606,
+        "output_tokens": 2733
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 12449,
+        "cache_read_input_tokens": 107606,
+        "output_tokens": 2733
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 20324
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 67.88,
+      "seconds": 25.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 16210,
+        "cache_read_input_tokens": 113171,
+        "output_tokens": 3470
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 16210,
+        "cache_read_input_tokens": 113171,
+        "output_tokens": 3470
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 24049
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 93.2
+}
