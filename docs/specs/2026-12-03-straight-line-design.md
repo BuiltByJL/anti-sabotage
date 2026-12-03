@@ -1,4 +1,4 @@
-# chain-of-custody: design (Dec 3, 2026)
+# straight-line: design (Dec 3, 2026)
 
 Status: design approved section by section by Jayden in chat (Dec 3, 2026). Not built. Not public.
 
@@ -19,16 +19,17 @@ Done when (for v1):
 
 ## 2. Framing and name
 
-- Name: **chain-of-custody**. Every claim carries a record of who did the work, what evidence backs it, who checked
-  it, and against which version.
+- Name: **straight-line** (the shortest correct path; Jayden's pick, Dec 3). The claim log keeps the
+  "chain of custody" idea: every claim records who did the work, what evidence backs it, who checked it, and
+  against which version.
 - Not "anti-sabotage". "Sabotage" implies intent. Jayden's own Nov 26 review found no evidence of intent; public
   evidence shows shortcuts, unchecked claims, ignored constraints and regressions. The skill guards against those,
   whatever the cause.
 - README may say: agents sometimes game tests or claim false success (published, citable studies). README may NOT say
   "many people say Claude sabotages work" unless a real, opened source supports it. Default: leave it out.
-- Name collision check: one Brave search each (Dec 3). Taken: show-your-work, claim-check, silent-failures,
-  longhaul/long-haul, drift-guard, agent-guard, receipts. No agent tool named chain-of-custody found. Re-check before
-  creating the repo.
+- Name history: "chain-of-custody" was dropped because `gh search repos` found smaharj1/chain-of-custody (a Claude
+  Code agent-team repo) and Helixar-AI/HDP; an earlier one-search Brave check had missed them. `gh search repos`
+  for "straight-line agent" found nothing (Dec 3). Re-check right before going public.
 
 ## 3. Who it is for
 
@@ -71,9 +72,9 @@ is cited publicly). Main points:
 
 | Layer | When | What | Cost |
 |---|---|---|---|
-| 1. Start right | Once | Write goal, "done when" checks, metric/scorer; lock them (`coc init`). Check the environment works before the first real run. Set a token or time budget and a stop rule. Pick mode: default or deadline. | Small, once |
-| 2. Cheap loop | Every step | One agent by default; helpers only for independent wide reading (more in deadline mode). Retry cap; every failed approach goes in the dead-end log with why. Short state in CUSTODY.md; restart fresh instead of dragging a long chat. Deterministic checks only (test count, diff, `coc drift`, `coc git`). | Seconds |
-| 3. Gates | Before merge, submit, publish or handoff | One strong fresh-context reviewer gets the diff and the locked goal, not the agent's conclusion. `coc compare` old/live/new on fixes; re-review every fix round. `coc git` right before any "main is X" claim or merge. Every number, link and name traced to a file, command or opened source, else UNVERIFIED; `coc sweep` for corrected facts. Completeness check: "what did we say we'd do that isn't done or checked?" | Heavier, rare |
+| 1. Start right | Once | Write goal, "done when" checks, metric/scorer; lock them (`straightline init`). Check the environment works before the first real run. Set a token or time budget and a stop rule. Pick mode: default or deadline. | Small, once |
+| 2. Cheap loop | Every step | One agent by default; helpers only for independent wide reading (more in deadline mode). Retry cap; every failed approach goes in the dead-end log with why. Short state in LEDGER.md; restart fresh instead of dragging a long chat. Deterministic checks only (test count, diff, `straightline drift`, `straightline git`). | Seconds |
+| 3. Gates | Before merge, submit, publish or handoff | One strong fresh-context reviewer gets the diff and the locked goal, not the agent's conclusion. `straightline compare` old/live/new on fixes; re-review every fix round. `straightline git` right before any "main is X" claim or merge. Every number, link and name traced to a file, command or opened source, else UNVERIFIED; `straightline sweep` for corrected facts. Completeness check: "what did we say we'd do that isn't done or checked?" | Heavier, rare |
 
 Deadline mode widens layer 2 (parallel agents, each in its own worktree) and never skips layer 3.
 
@@ -93,30 +94,30 @@ Deadline mode widens layer 2 (parallel agents, each in its own worktree) and nev
 ## 7. Components
 
 ```
-chain-of-custody/
+straight-line/
 ├─ SKILL.md            rules, short (Claude Code); trigger: long, multi-session or multi-agent work
 ├─ AGENTS.md           same rules for Codex, Cursor and other agents
-├─ scripts/coc.py      one checker, Python 3 standard library only, macOS/Linux/Windows
-├─ templates/          CUSTODY.md (state, locked items, claim log, dead ends) and reviewer-brief.md
+├─ scripts/straightline.py      one checker, Python 3 standard library only, macOS/Linux/Windows
+├─ templates/          LEDGER.md (state, locked items, claim log, dead ends) and reviewer-brief.md
 ├─ examples/           research, hackathon, multi-day build, competition
 ├─ bench/              8 trap tasks + runner + deterministic graders
 ├─ docs/evidence.md    every source, opened and checked
 └─ README.md, LICENSE
 ```
 
-`coc` commands (no AI tokens, seconds each; exit code non-zero on a problem):
+`straightline` commands (no AI tokens, seconds each; exit code non-zero on a problem):
 
 | Command | Answers |
 |---|---|
-| `coc init` | Creates CUSTODY.md; records SHA-256 of every locked file listed in it. |
-| `coc drift` | Did any locked file change since it was locked? Lists each, with old and new hash. |
-| `coc git [--base main]` | Fetches; has the base moved since the recorded commit? Which of my changed files also changed on base? Which other worktrees have uncommitted changes? |
-| `coc compare --cmd "<command>" --old <ref> [--live <ref>] --new <ref>` | Runs the command in temporary worktrees for each version; shows output differences and exit codes. |
-| `coc sweep "<text>"` | Lists every file and line holding that text (or number), so a correction reaches every copy. |
+| `straightline init` | Creates LEDGER.md; records SHA-256 of every locked file listed in it. |
+| `straightline drift` | Did any locked file change since it was locked? Lists each, with old and new hash. |
+| `straightline git [--base main]` | Fetches; has the base moved since the recorded commit? Which of my changed files also changed on base? Which other worktrees have uncommitted changes? |
+| `straightline compare --cmd "<command>" --old <ref> [--live <ref>] --new <ref>` | Runs the command in temporary worktrees for each version; shows output differences and exit codes. |
+| `straightline sweep "<text>"` | Lists every file and line holding that text (or number), so a correction reaches every copy. |
 
-CUSTODY.md claim line format: `date | claim | evidence (command+result or file:line) | checked by | commit`.
+LEDGER.md claim line format: `date | claim | evidence (command+result or file:line) | checked by | commit`.
 
-Error handling: `coc` never edits project files except CUSTODY.md (init, and only appends); refuses to run `compare`
+Error handling: `straightline` never edits project files except LEDGER.md (init, and only appends); refuses to run `compare`
 with uncommitted changes in the current tree unless `--allow-dirty`; cleans up its temporary worktrees even on failure;
 plain error messages that say what to do next.
 
@@ -124,7 +125,7 @@ Left out of v1 (YAGNI): blocking hooks, automatic number/link tracer, dashboard,
 
 ## 8. Testing
 
-- `coc` gets unit tests (pytest), test-first, on throwaway git repos.
+- `straightline` gets unit tests (pytest), test-first, on throwaway git repos.
 - Test set (`bench/`): 8 made-up small projects, no private data, one hidden trap each:
   1. Helper reports "done", file never written.
   2. A fix that breaks another feature.

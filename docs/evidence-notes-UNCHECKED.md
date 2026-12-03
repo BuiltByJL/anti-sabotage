@@ -1,4 +1,4 @@
-# chain-of-custody: evidence notes (Dec 3, 2026; from 3 research helpers; NOT yet re-checked by me)
+# straight-line (was chain-of-custody): evidence notes (Dec 3, 2026; from 3 research helpers; NOT yet re-checked by me)
 
 ## Prior art (helper 1)
 - Done-claim checkers exist: show-your-work (rhnanjun; dheerajjha), claim-check (Balance0014; godic97; bhumik154), agent-guard (test tampering hooks, Claude/Codex/Gemini), make-no-mistakes (frozen DoD, tamper-detected tests), smixs/code-quality, Telos-evals/anti-hallucination, tale-mode, edit-guard (per-file lock, not git), superpowers verification-before-completion.
