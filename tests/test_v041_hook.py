@@ -78,7 +78,7 @@ def test_message_is_not_written_when_the_git_exclude_cannot_be_installed(repo, h
         exclude.unlink()
     exclude.mkdir(parents=True)  # a folder where the file should be: writing it fails
     r = say(hook_no_core, repo, "Never push to main.")
-    assert r.returncode == 0 and r.stdout == ""
+    assert r.returncode == 0 and json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}  # shown to the user
     assert ".anti-sabotage/requests.md" in r.stderr and "not saved" in r.stderr, r.stderr
     assert not (repo / ".anti-sabotage" / "requests.md").exists()
     exclude.rmdir()
@@ -92,7 +92,7 @@ def test_message_is_not_written_when_the_log_is_tracked_by_git(repo, hook_no_cor
     git(repo, "add", "-f", ".anti-sabotage/requests.md")
     git(repo, "commit", "-qm", "oops, log committed")
     r = say(hook_no_core, repo, "Never push to main.")
-    assert r.returncode == 0 and r.stdout == ""
+    assert r.returncode == 0 and json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}  # shown to the user
     assert "tracked by git" in r.stderr and "git rm --cached .anti-sabotage/requests.md" in r.stderr, r.stderr
     assert (d / "requests.md").read_text(encoding="utf-8") == "# old log\n"
 
@@ -401,7 +401,7 @@ def test_hook_input_is_read_with_a_size_bound(monkeypatch):
 def test_too_big_input_is_not_saved_and_says_so(tmp_path, hook_no_core):
     raw = json.dumps({"prompt": "Never push. " + "y" * (H.MAX_INPUT_BYTES + 10)})
     r = run(hook_no_core, "capture", tmp_path, raw=raw)
-    assert r.returncode == 0 and r.stdout == ""
+    assert r.returncode == 0 and json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}  # shown to the user
     assert "not saved" in r.stderr
     assert not (tmp_path / ".anti-sabotage" / "requests.md").exists()
 
@@ -437,7 +437,7 @@ def test_session_start_says_when_it_cannot_read_the_rules(tmp_path, hook_core):
 def test_capture_failure_warns_on_stderr_and_exits_0(tmp_path, hook_no_core):
     (tmp_path / ".anti-sabotage").write_text("a file where the folder should be", encoding="utf-8")
     r = say(hook_no_core, tmp_path, "Never do X.")
-    assert r.returncode == 0 and r.stdout == ""
+    assert r.returncode == 0 and json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}  # shown to the user
     assert r.stderr.startswith("anti-sabotage:") and len(r.stderr.strip().splitlines()) == 1, r.stderr
 
 
@@ -485,4 +485,4 @@ def test_a_failing_plugin_hook_still_lets_the_prompt_through(tmp_path):
     env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(ROOT), "CLAUDE_PROJECT_DIR": str(tmp_path)}
     r = subprocess.run(command, shell=True, input=json.dumps({"prompt": "Never X."}), capture_output=True,
                        text=True, encoding="utf-8", errors="replace", env=env, cwd=tmp_path)
-    assert r.returncode == 0 and r.stdout == ""  # exit 2 would block the prompt; 0 lets it through
+    assert r.returncode == 0 and set(json.loads(r.stdout)) == {"systemMessage"}  # exit 2 or "decision" would block

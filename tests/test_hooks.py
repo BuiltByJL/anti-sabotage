@@ -115,7 +115,9 @@ def test_bad_input_exits_0_and_says_what_was_not_saved(tmp_path):
     # v0.4.1: never block, but never fail silently either (a lost message used to leave no trace).
     for mode in ("capture", "no-such-mode"):
         r = hook(mode, tmp_path, None, raw="this is not json{")
-        assert (r.returncode, r.stdout) == (0, ""), (mode, r)
+        # capture's warning is also shown to the user as a JSON systemMessage (v0.4.1 leftovers, item 3)
+        shown = json.dumps({"systemMessage": r.stderr.strip()}) + "\n" if mode == "capture" else ""
+        assert (r.returncode, r.stdout) == (0, shown), (mode, r)
         assert r.stderr.startswith("anti-sabotage:") and len(r.stderr.splitlines()) == 1, (mode, r)
     r = hook("session-start", tmp_path, None, raw="this is not json{")  # the project comes from the environment
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
@@ -125,7 +127,8 @@ def test_unwritable_project_does_not_fail_the_session(tmp_path):
     blocker = tmp_path / ".anti-sabotage"
     blocker.write_text("a file where the folder should be")
     r = hook("capture", tmp_path, {"prompt": "Never do X."})
-    assert (r.returncode, r.stdout) == (0, "") and "message not saved" in r.stderr
+    assert r.returncode == 0 and "message not saved" in r.stderr
+    assert json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}
     r = hook("session-start", tmp_path, {"source": "startup"})
     assert (r.returncode, r.stderr) == (0, "")
     assert r.stdout.startswith("anti-sabotage: could not read saved rules (")

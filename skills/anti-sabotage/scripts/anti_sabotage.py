@@ -511,16 +511,18 @@ LOCAL_ONLY = ("/" + LEDGER, f"/{STATE_DIR}/state.json", f"/{STATE_DIR}/state.loc
 
 
 def _keep_local(root: Path) -> None:
-    r = subprocess.run(["git", "rev-parse", "--git-path", "info/exclude"], cwd=root, capture_output=True, **TEXT)
-    if r.returncode != 0:
-        return  # not a git repo: nothing to keep out
-    exclude = Path(root, r.stdout.strip())
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    have = exclude.read_text(encoding="utf-8", errors="replace").splitlines() if exclude.exists() else []
-    add = [x for x in LOCAL_ONLY if x not in have]
-    if add:
-        text = "\n".join(have + ["# anti-sabotage: local work log, not shared unless the user asks", *add])
-        exclude.write_text(text + "\n", encoding="utf-8")
+    """Append LOCAL_ONLY to .git/info/exclude. Uses the hook's function, under the lock the hook takes for
+    the same file, so a message captured at the same moment loses no line."""
+    comment = "# anti-sabotage: local work log, not shared unless the user asks"
+    if hook is None:  # checker copied alone: the shared function is not here, so say what was not done
+        print(f"NOTE: anti_sabotage_hook.py is missing next to {SCRIPT.name}, so {LEDGER} and {STATE_DIR}/ were "
+              "not added to .git/info/exclude; copy the whole scripts/ folder, or add them there by hand.",
+              file=sys.stderr)
+        return
+    try:
+        hook.add_to_git_exclude(root, LOCAL_ONLY, comment)
+    except hook.Unsafe as e:
+        raise SetupError(f"could not keep the work log out of git ({e}).") from None
 
 
 def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, shared=False) -> dict:
@@ -856,6 +858,15 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password prompt
         code, out = _run(["git", "fetch", "--quiet", "origin"], root, timeout=fetch_timeout, env=env)
         if code != 0:
+            # A fetch also fails when the local repository cannot be read (a corrupt index, say): name that,
+            # not the connection. `git status` reads the index; if it fails too, the local repo is the problem.
+            local = subprocess.run(["git", "status", "--porcelain", "-uno"], cwd=root, capture_output=True, **TEXT)
+            if local.returncode != 0:
+                errs = [ln for ln in local.stderr.splitlines() if ln.strip()]
+                why = next((ln for ln in errs if ln.startswith("fatal:")),
+                           errs[0] if errs else f"exit {local.returncode}")
+                raise SetupError(f"could not read the local git repository, base not checked ({why}). "
+                                 "Fix the repository (for example: git status shows the error) and run again.")
             said = [ln for ln in out.splitlines() if ln.strip()]
             why = (f"no answer after {fetch_timeout}s" if code is None
                    else next((ln for ln in said if ln.startswith("fatal:")), said[0] if said else f"exit {code}"))
@@ -1577,10 +1588,11 @@ def _cmd_status(root, a):
     state = load_state(root)
     ledger = root / LEDGER
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
-    rules = hook.standing_rules(root) if hook else []
-    if rules:
+    # Only the end of the log, like session start: a big log must not slow every status call.
+    rules, truncated = hook.recent_standing_rules(root) if hook else ([], False)
+    if rules or truncated:
         print("Standing rules (from the user's messages; `rules` lists all and changes them):")
-        print("\n".join("  " + ln for ln in hook.capped(rules)))
+        print("\n".join("  " + ln for ln in hook.capped(rules, truncated=truncated)))
     for name in ("mode", "goal", "constraints", "open", "dead ends", "handoff"):
         items = _section_items(sections, name)
         if items:

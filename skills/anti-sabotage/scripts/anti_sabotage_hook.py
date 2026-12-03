@@ -4,8 +4,10 @@
   anti_sabotage_hook.py capture        UserPromptSubmit: append the user's message, with a UTC timestamp,
                                        to .anti-sabotage/requests.md. The file is kept out of git FIRST; if
                                        that cannot be done, or the file is tracked by git, a symbolic link, or
-                                       outside the project, the message is not written and one warning line
-                                       goes to stderr. Prints nothing on stdout.
+                                       outside the project, the message is not written and the warning is
+                                       printed as JSON {"systemMessage": ...} on stdout (shown to the user;
+                                       the prompt still goes through) and as one line on stderr. Prints
+                                       nothing when the message is saved.
   anti_sabotage_hook.py session-start  SessionStart: print the skill's tiny core (core.md next to scripts/),
                                        then the sentences of past messages that state a standing rule, dated,
                                        newest last. The whole block stays within about 400 tokens. If the
@@ -16,7 +18,7 @@ stdin (common fields session_id, cwd, hook_event_name; UserPromptSubmit adds `pr
 `source`). On exit 0, plain stdout of SessionStart and UserPromptSubmit is added as context for Claude (capped
 by Claude Code at 10,000 characters). Exit 2 from UserPromptSubmit would block the prompt, and any other failure
 is non-blocking, so this script always exits 0: a broken hook never blocks the session. Problems are reported,
-never hidden: a short stderr line from capture, a short stdout line from session-start.
+never hidden: a systemMessage (plus a stderr line) from capture, a short stdout line from session-start.
 The project folder is $CLAUDE_PROJECT_DIR (set by Claude Code), else the input's cwd.
 
 Log format: each entry starts "## <UTC time> UTC #<n>" (n counts entries from 1; logs from v0.4.0 have no
@@ -233,6 +235,31 @@ def _ignore_escape(text: str) -> str:
     return re.sub(r"([\\*?\[])", r"\\\1", text)
 
 
+def _append_missing(exclude: Path, wanted, comment: str) -> None:
+    """Append the lines of `wanted` that `exclude` lacks, under one comment line. Appends only: the user's
+    lines are never rewritten. Call with the state folder locked (see _lock), so two writers add each line once."""
+    have = exclude.read_text(encoding="utf-8", errors="replace") if exclude.exists() else ""
+    add = [w for w in wanted if w not in have.splitlines()]
+    if add:
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        text = ("" if not have or have.endswith("\n") else "\n") + comment + "\n" + "".join(a + "\n" for a in add)
+        with open(exclude, "a", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+
+def add_to_git_exclude(root: Path, wanted, comment: str) -> bool:
+    """Append the missing lines of `wanted` to this clone's .git/info/exclude, under the same lock the hook
+    takes for its own lines (the checker's `init` uses this). False when root is not in a git repository.
+    Raises Unsafe if the lock is held too long, OSError if the file cannot be written."""
+    r = _git_run(root, "rev-parse", "--git-path", "info/exclude")
+    if r is None or r[0] != 0 or not r[1].strip():
+        return False
+    folder = _state_folder(root, create=True)
+    with _lock(folder):
+        _append_missing(Path(root, r[1].strip()), wanted, comment)
+    return True
+
+
 def _ensure_git_ignores(root: Path, name: str) -> None:
     """Add both state files to .git/info/exclude (local to this clone), then confirm that git ignores
     STATE_DIR/name. Raises Unsafe when that cannot be done or checked: the caller must then not write.
@@ -254,14 +281,7 @@ def _ensure_git_ignores(root: Path, name: str) -> None:
     prefix, exclude = lines[0].strip(), Path(root, lines[1].strip())
     wanted = [f"/{_ignore_escape(prefix)}{STATE_DIR}/{n}" for n in (REQUESTS, RULES)]
     try:
-        have = exclude.read_text(encoding="utf-8", errors="replace") if exclude.exists() else ""
-        add = [w for w in wanted if w not in have.splitlines()]
-        if add:
-            exclude.parent.mkdir(parents=True, exist_ok=True)
-            text = ("" if not have or have.endswith("\n") else "\n")
-            text += "# anti-sabotage: the user's messages and rules, local only\n" + "".join(a + "\n" for a in add)
-            with open(exclude, "a", encoding="utf-8", newline="\n") as f:  # append: never rewrite the user's lines
-                f.write(text)
+        _append_missing(exclude, wanted, "# anti-sabotage: the user's messages and rules, local only")
     except OSError as e:
         raise Unsafe(f"could not add {rel} to {lines[1].strip()} ({e.strerror or e}); add it there by hand") from None
     r = _git_run(root, "check-ignore", "-q", "--", rel)
@@ -661,6 +681,12 @@ def standing_rules(root: Path, tail_bytes=None) -> list:
     return _standing(root, tail_bytes)[0]
 
 
+def recent_standing_rules(root: Path):
+    """([(date, text)], truncated): standing rules from only the last TAIL_BYTES of the log (bounded work),
+    as session start reads them. truncated says older messages were not read; capped() then says so."""
+    return _standing(root, TAIL_BYTES)
+
+
 def add_rule(root: Path, text: str) -> None:
     _append_rules_line(root, lambda n: f"+ {_now()} UTC | after log entry {n} | {_clean(text)}")
 
@@ -746,7 +772,7 @@ def session_text(root: Path) -> str:
     core = _core_text()
     parts = [core] if core else []
     try:
-        rules, truncated = _standing(root, TAIL_BYTES)
+        rules, truncated = recent_standing_rules(root)
     except (Unsafe, OSError, ValueError) as e:
         reason = str(e) if isinstance(e, Unsafe) else (getattr(e, "strerror", None) or type(e).__name__)
         parts.append(f"anti-sabotage: could not read saved rules ({reason})")
@@ -826,6 +852,14 @@ def main(argv=None) -> int:
             out, err = f"anti-sabotage: could not read saved rules ({what})\n", ""
         else:
             out, err = "", f"anti-sabotage: message not saved ({what})\n"
+    if argv and argv[0] == "capture" and err and not out:
+        # Docs (https://code.claude.com/docs/en/hooks, checked 2026-12-03): "Claude never sees stderr from a hook
+        # that exits 0", and "To surface a message to the user on any platform, return `systemMessage` in JSON
+        # output." The JSON output table: "`systemMessage` | none | Warning message shown to the user", and
+        # UserPromptSubmit: "All JSON output fields are available." So the warning also goes to stdout as one
+        # JSON object with only systemMessage: no "decision" or "continue", so the prompt is not blocked.
+        # stderr keeps the line for the debug log.
+        out = json.dumps({"systemMessage": err.strip()}) + "\n"
     for stream, text in ((sys.stdout, out), (sys.stderr, err)):
         try:
             _emit(stream, text)

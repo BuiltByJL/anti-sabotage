@@ -226,9 +226,25 @@ def test_reviewer_re_review_is_disclosed():
         assert "at most once" not in text, f
 
 
+# Claims the texts must not make: results nobody measured, or promises the tool cannot keep.
+CLAIM_PHRASES = ["proven", "saves tokens", "catches mistakes", "benchmark", "tests show", "% fewer", "v0.3",
+                 "won ", "beat"]
+CLAIM_PATTERNS = [
+    r"\bcatch(?:es|ing)?\s+(?:them|it|all|every|mistakes?|errors?|bugs?|problems?|issues?)\b",
+    r"\b(?:save|saves|saving|saved)\s+(?:\w+\s+){0,2}tokens?\b",
+    r"\bproven\b",
+    r"\bguarantee(?:s|d)?\b",
+]
+
+
+def claim_phrases(text: str) -> list:
+    """The claim phrases found in text (case and line breaks ignored)."""
+    low = " ".join(text.lower().split())
+    found = [p for p in CLAIM_PHRASES if p in low]
+    return found + [m.group(0) for pat in CLAIM_PATTERNS for m in re.finditer(pat, low)]
+
+
 def test_no_claims_of_proven_savings_or_test_results():
     for f in TEXT_FILES:
-        low = " ".join(_read(f).lower().split())
-        for phrase in ["proven", "saves tokens", "catches mistakes", "benchmark", "tests show", "% fewer",
-                       "v0.3", "won ", "beat"]:
-            assert phrase not in low, f"{f} contains {phrase!r}"
+        found = claim_phrases(_read(f))
+        assert not found, f"{f} contains {found}"

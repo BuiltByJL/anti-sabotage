@@ -22,14 +22,20 @@ mistakes; that needs the counted test.
   copy of the repo that cannot be read is listed in a NOTE.
 - `rules` and `rules add` / `drop` say "could not read saved rules" or "rule not saved" instead of printing no
   rules or "Added" when the log is unsafe or unwritable.
-- The hook warns on stderr when a message is not saved, and session start prints a line when it cannot read the
-  rules, instead of printing nothing.
+- The hook warns when a message is not saved (as a JSON `systemMessage`, which Claude Code shows to the user,
+  plus a stderr line for the debug log; the prompt still goes through), and session start prints a line when it
+  cannot read the rules, instead of printing nothing.
+- `git` with fetch: when the local repository cannot be read (a corrupt index, say), the message says so and shows
+  git's error line, instead of "could not reach the remote".
 
 ### Prompt-log privacy (Claude Code hooks)
 - `.anti-sabotage/requests.md` is added to `.git/info/exclude` before anything is written; if that fails, or the
   file is tracked by git, a symbolic link or outside the project, the message is not saved and a warning is shown.
 - The state folder and log are created private to the user. Writes from two sessions at once are locked, so
   neither loses or mixes entries. Windows falls back to a lock file.
+- `init` adds its lines to `.git/info/exclude` with the hook's own function, under the same lock, appending
+  instead of rewriting the file, so a message captured at the same moment loses no exclude line. A checker copied
+  without the hook file says it could not add them.
 - Very long messages keep their head and tail with a marker; hook input is read with a size limit and a message
   over it is not saved and says so.
 
@@ -42,7 +48,8 @@ mistakes; that needs the counted test.
 - The picker can miss a rule. SKILL.md says to run `check rules` and add any missing rule with `check rules add`.
 
 ### Startup cost
-- Session start reads only the last 256 KB of the log; `check rules` reads all of it.
+- Session start and `check status` read only the last 256 KB of the log and say so when older messages were not
+  read; `check rules` reads all of it.
 - The whole block printed at session start (core and rules) stays within about 400 tokens (estimate: 3.5 ASCII
   characters per token; each non-ASCII character counted as one token).
 
