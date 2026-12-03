@@ -25,7 +25,17 @@ explicit rule from the developer **38% of the time** and misreported the state o
 
 ## What anti-sabotage does
 
-It's a checklist your agent runs for itself, in three steps:
+**Version 0.4 (not tested yet).** The 0.3.1 test below found one failure that agents without help also make: a rule
+you gave in an early session is broken in a later one. Advice to "save your rules" was ignored every time. So 0.4
+does it by machine. In Claude Code the plugin's hooks save each of your messages to `.anti-sabotage/requests.md`
+(on your computer, kept out of git) and show your standing rules ("never ...", "always ...", "from now on ...") at
+the start of every session. No AI call. Capture is automatic only in Claude Code: in Codex or Cursor, AGENTS.md
+tells the agent to read that file at session start and to save a rule with `check rules add` when you give one.
+The always-on part is now small: keep your rules, run the tests before saying done, stop once the question is
+answered (a trial). The heavier checks below are used only before a merge, push, submit or publish, or when you
+ask. Small jobs run no setup.
+
+The heavier checks run in three steps:
 
 ![How it works](docs/img/how-it-works.png)
 
@@ -107,7 +117,9 @@ Earlier version 0.2.0 was tested before two reviews found bugs in it. Those runs
 
 Say "use anti-sabotage" at the start of a long project, or let it trigger by itself: before a merge, push or
 submit, when a helper says "done", when a metric or test is about to change, or when the same error keeps coming
-back. The full rules are in [SKILL.md](skills/anti-sabotage/SKILL.md).
+back. The core is in [SKILL.md](skills/anti-sabotage/SKILL.md); the heavier checks are in
+[references/on-demand.md](skills/anti-sabotage/references/on-demand.md). To see or change your saved rules:
+`check rules`, `check rules add "<rule>"`, `check rules drop <number> --user-said "<what you said>"`.
 
 ## What it doesn't do
 

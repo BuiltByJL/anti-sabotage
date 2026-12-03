@@ -1,8 +1,10 @@
 {
   "name": "anti-sabotage",
-  "version": "0.3.1",
-  "description": "Free scripted checks and one real review that catch quiet losses in long or shared agent work: drifting goals and tests, session races, unchecked 'done' reports.",
-  "author": { "name": "Jayden Ling" },
+  "version": "0.4.0",
+  "description": "Keeps the user's standing rules across sessions (hooks log each message and show the rules at session start), plus free scripted checks used on demand before a merge, push, submit or publish.",
+  "author": {
+    "name": "Jayden Ling"
+  },
   "license": "MIT",
   "repository": "https://github.com/JLFinance25/anti-sabotage",
   "skills": "./skills/"

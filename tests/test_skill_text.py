@@ -20,13 +20,19 @@ def test_skill_frontmatter_and_length():
 def test_skill_body_word_budget():
     text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     body = text.split("\n---\n", 1)[1]
-    assert len(body.split()) <= 1300
+    assert len(body.split()) <= 300  # v0.4: tiny always-on core
 
 
 def test_agents_md_points_to_the_installed_guide_and_skips_repeat_setup():
     text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "The full guide is at `.anti-sabotage/SKILL.md`" in text
     assert "skip it if `.anti-sabotage/scripts/` already exists" in text
+    assert "`.anti-sabotage/references/on-demand.md`" in text
+
+
+def test_agents_md_tells_other_tools_to_read_the_message_log_at_session_start():
+    text = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+    assert "At session start, read `.anti-sabotage/requests.md`" in text
+    assert 'check rules add "' in text  # no hook outside Claude Code: record a rule when it is given
 
 
 def test_ledger_template_has_no_hand_filled_locked_table():
@@ -42,14 +48,39 @@ def test_agents_md_has_same_numbered_rules():
         return [l for l in ((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8").splitlines()
                 if l[:1].isdigit() and l[1:4] == ". *"]
     assert rules("SKILL.md") == rules("AGENTS.md")
-    assert len(rules("SKILL.md")) == 8
+    assert len(rules("SKILL.md")) == 3  # v0.4 core: standing rules, tests before done, stop when answered
+
+
+CORE = ["Re-read them before anything that cannot be undone", "Run the tests before saying done",
+        "say what you did not check", "stop and report", "my answer would change if X"]
+
+
+def test_the_core_is_in_both_always_loaded_files():
+    for f in ("SKILL.md", "AGENTS.md"):
+        text = " ".join(((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8").split())
+        for phrase in CORE:
+            assert phrase in text, (f, phrase)
+
+
+def test_heavy_checks_are_on_demand_and_the_skill_points_there():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert "references/on-demand.md" in text and "Small jobs run no setup" in text
+    ref = (SKILL / "references/on-demand.md").read_text(encoding="utf-8")
+    for word in ["check init", "check drift", "check git", "check compare", "check done --final",
+                 "reviewer-brief.md", "check constraint", "check sweep", "Dead ends"]:
+        assert word in ref, word
+
+
+def test_readme_says_capture_is_automatic_only_in_claude_code():
+    text = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    assert "automatic only in Claude Code" in text
 
 
 def test_no_personal_or_bench_details():
     banned = ["Jayden", "PC-Farm", "research-farm", "Lafazan", "JLFinance", "account B",
               "bench/", "TRAP.md", "straight-line", "straightline"]
     files = ["SKILL.md", "AGENTS.md", "templates/LEDGER.md", "templates/reviewer-brief.md",
-             "references/when-to-check.md"]
+             "references/when-to-check.md", "references/on-demand.md"]
     for f in files:
         text = ((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8")
         for word in banned:
@@ -88,7 +119,7 @@ def test_the_push_rule_is_in_the_always_loaded_text():
 
 
 def test_kept_protections_are_still_stated():
-    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    text = (SKILL / "references/on-demand.md").read_text(encoding="utf-8")
     for phrase in ["Keep the user's limits", "Freeze the target", "A report is not proof", "Every fact traces"]:
         assert phrase in text
 
@@ -101,4 +132,4 @@ def test_reviewer_brief_is_narrow():
 
 
 def test_agents_md_word_budget():
-    assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8").split()) <= 700
+    assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8").split()) <= 200

@@ -1,12 +1,14 @@
 {
   "name": "anti-sabotage",
   "description": "The anti-sabotage agent skill.",
-  "owner": { "name": "Jayden Ling" },
+  "owner": {
+    "name": "Jayden Ling"
+  },
   "plugins": [
     {
       "name": "anti-sabotage",
       "source": "./",
-      "description": "Free scripted checks and one real review that catch quiet losses in long or shared agent work: drifting goals and tests, session races, unchecked 'done' reports."
+      "description": "Keeps the user's standing rules across sessions (hooks log each message and show the rules at session start), plus free scripted checks used on demand before a merge, push, submit or publish."
     }
   ]
 }

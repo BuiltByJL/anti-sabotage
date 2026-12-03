@@ -17,6 +17,7 @@
     {"query": "Table 2 doesn't match the numbers in the abstract.", "should_trigger": true},
     {"query": "The leaderboard score dropped after I changed the CV folds.", "should_trigger": true},
     {"query": "Hackathon starts now: 3 hours, we submit at 5. Don't add any new dependencies and keep the existing API.", "should_trigger": true},
+    {"query": "From now on, never push straight to main without asking me first.", "should_trigger": true},
     {"query": "What does git rebase do?", "should_trigger": false},
     {"query": "Run the tests once and tell me if they pass.", "should_trigger": false},
     {"query": "Rename this one function to parse_date.", "should_trigger": false},

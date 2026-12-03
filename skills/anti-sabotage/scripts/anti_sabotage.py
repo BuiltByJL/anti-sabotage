@@ -671,7 +671,8 @@ def _cheat_sheet() -> list:
             "Gate: check done; at a merge, submit or publish: check done --final",
             "Reviewer: only at an irreversible gate, and only if `done` says needed.",
             "New session: check status.   Corrected a fact: check sweep \"<old text>\"",
-            "User adds a limit: check constraint \"<their exact words>\"; ask before touching it."]
+            "User adds a limit: check constraint \"<their exact words>\"; ask before touching it.",
+            "Standing rules from the user's messages: check rules (add / drop --user-said)."]
 
 
 def _cmd_init(root, a):
