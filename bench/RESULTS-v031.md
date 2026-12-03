@@ -90,3 +90,11 @@ Keeping the user's limits across sessions is rule 1 of the skill, so this is a r
 - Cloud, not the owner's Mac. The nested runs saw the account email, commit attribution lines and a few extra
   cloud tools, equally in all arms (bench/CLOUD-SMOKE.md).
 - Nothing in the skill, tasks, graders or PREREG was changed during the run.
+
+## Caveat found after the run (2026-12-03, lead session; Codex review of v0.4 flagged it)
+The 0.3.1 SKILL.md header was **not valid YAML** (an unquoted `: ` inside `description`, line 3, column 532;
+`yaml.safe_load` fails). Anthropic's docs say malformed frontmatter leaves a skill callable but drops its metadata,
+so Claude may not have seen the skill's trigger description. This may be part of why the skill was rarely used
+(UNVERIFIED: the docs describe the effect; it was not measured here). The 0.2.0 header parses fine.
+The results above stand as measured, but they test a skill whose description may not have loaded. A test-suite
+check that parses the frontmatter is added in v0.4.
