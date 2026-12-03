@@ -593,7 +593,7 @@ def _cheat_sheet() -> list:
             "Gate: check done; at a merge, submit or publish: check done --final",
             "Reviewer: only at an irreversible gate, and only if `done` says needed.",
             "New session: check status.   Corrected a fact: check sweep \"<old text>\"",
-            "User adds a limit: copy it into LEDGER.md Constraints in their words; ask before touching it."]
+            "User adds a limit: check constraint \"<their exact words>\"; ask before touching it."]
 
 
 def _cmd_init(root, a):
@@ -639,6 +639,47 @@ def _cmd_lock(root, a):
         print(f"NOT LOCKED: {_esc(rel)} has no files, so nothing in it was locked. Lock the files "
               "that must not change once they exist.")
     return 1 if rep["empty"] else 0
+
+
+def add_constraint(root: Path, words: str) -> None:
+    """Append one user limit to ## Constraints and re-lock LEDGER.md with no alert: adding a limit only
+    narrows the work, so it is not drift. Refused when the locked part already drifted (that is not laundered)."""
+    words = " ".join(words.split())
+    if not words:
+        raise SetupError("Give the user's limit in their words.")
+    p = root / LEDGER
+    if not p.exists():
+        raise SetupError(f"LEDGER.md not found. Set up first: {cmd('init')}")
+    with _state_lock(root):
+        state = load_state(root)
+        locked = state["locked"].get(LEDGER)
+        if locked is not None and _fingerprint(root, LEDGER) != locked:
+            raise DriftRefused("LEDGER.md's Goal, Constraints or Done when already changed since it was locked, "
+                               "so the new limit was not added. Run `drift`, sort that out first.")
+        body = [ln.rstrip("\r\n") for ln in _sections(_read_keep_newlines(p)).get("constraints", [])]
+        if body and body[0].strip().startswith("(the user's limits"):
+            body = []  # the template's placeholder
+        while body and not body[-1].strip():
+            body.pop()
+        _write_atomic(p, _fill_section(_read_keep_newlines(p), "Constraints", body + [f"- {words}"]))
+        if locked is not None:
+            state["locked"][LEDGER] = _fingerprint(root, LEDGER)
+            _save_state(root, state)
+
+
+class DriftRefused(Exception):
+    pass
+
+
+def _cmd_constraint(root, a):
+    try:
+        add_constraint(root, a.text)
+    except DriftRefused as e:
+        print(str(e))
+        return 1
+    print("Added to Constraints in LEDGER.md (append only; not drift). Ask the user before any change "
+          "that touches it.")
+    return 0
 
 
 def _drift_lines(root: Path) -> list:
@@ -1438,6 +1479,9 @@ def build_parser():
     s.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command and its arguments, "
                    "unquoted (run -- npm test, not run -- \"npm test\")")
     s.set_defaults(fn=_cmd_run)
+    s = sub.add_parser("constraint", help="add the user's new limit to Constraints, in their words (not drift)")
+    s.add_argument("text", help="the limit, in the user's exact words")
+    s.set_defaults(fn=_cmd_constraint)
     s = sub.add_parser("done", help="the gate: drift, base, tests, Done when, Open, and whether a reviewer is needed")
     s.add_argument("--no-fetch", action="store_true",
                    help="don't fetch first; checks the last fetched copy of the base, which may be old")

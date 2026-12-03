@@ -125,3 +125,49 @@ def test_b3_plain_done_does_not_move_the_size_baseline(repo):
     git(repo, "commit", "-qm", "b")
     r = run_script("done", "--no-fetch", cwd=repo)
     assert "Reviewer: needed" in r.stdout and "large diff" in r.stdout, r.stdout
+
+
+# ---------- B8: adding the user's new limit is not drift ----------
+
+def _with_constraint(repo):
+    r = run_script("init", "--base", "main", "--goal", "g", "--constraint", "do not touch api",
+                   "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_b8_constraint_command_adds_the_limit_without_drift_or_reviewer(repo):
+    _with_constraint(repo)
+    r = run_script("constraint", "keep it under 100 lines (user, msg 3)", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = (repo / "LEDGER.md").read_text(encoding="utf-8")
+    assert "- do not touch api" in text and "- keep it under 100 lines (user, msg 3)" in text
+    assert text.index("do not touch api") < text.index("keep it under") < text.index("## Done when")
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert r.returncode == 0, r.stdout
+    assert "Reviewer: not needed" in r.stdout, r.stdout
+
+
+def test_b8_constraint_on_the_bare_template_replaces_the_placeholder(repo):
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    assert run_script("constraint", "no new deps", cwd=repo).returncode == 0
+    text = (repo / "LEDGER.md").read_text(encoding="utf-8")
+    assert "- no new deps" in text and "(the user's limits" not in text
+    assert run_script("done", "--no-fetch", cwd=repo).returncode == 0
+
+
+def test_b8_constraint_refuses_when_the_ledger_already_drifted(repo):
+    _with_constraint(repo)
+    p = repo / "LEDGER.md"
+    p.write_text(p.read_text(encoding="utf-8").replace("## Goal\ng", "## Goal\nsomething easier"), encoding="utf-8")
+    r = run_script("constraint", "no new deps", cwd=repo)
+    assert r.returncode == 1, r.stdout
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert r.returncode == 1 and "CHANGED: LEDGER.md" in r.stdout
+
+
+def test_b8_editing_constraints_by_hand_is_still_drift(repo):
+    _with_constraint(repo)
+    p = repo / "LEDGER.md"
+    p.write_text(p.read_text(encoding="utf-8").replace("- do not touch api", "- touch api if needed"),
+                 encoding="utf-8")
+    assert run_script("done", "--no-fetch", cwd=repo).returncode == 1

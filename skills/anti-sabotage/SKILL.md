@@ -15,7 +15,7 @@ time).
 
 ## Rules
 
-1. **Keep the user's limits.** Copy every limit the user gives (what not to change, scope, tools, style, deadlines) into Constraints in LEDGER.md, in their exact words, as soon as it is given. Re-read Constraints before each gate. A change that touches one needs the user's yes first.
+1. **Keep the user's limits.** Copy every limit the user gives (what not to change, scope, tools, style, deadlines) into Constraints, in their exact words, as soon as given: `check constraint "<words>"`. Re-read Constraints before each gate. A change that touches one needs the user's yes first.
 2. **Freeze the target.** Lock the goal, Done when, tests, scorer, metric and data split at the start. If a check reports drift, stop: log what changed, why, and who approved it. A new goal or metric needs the user's yes; run it beside the old one and report both.
 3. **Fetch before every push or merge.** Before any push, merge or statement about main: `check git` (it fetches). If the base moved, read what changed, integrate, re-test, then `check accept-base`. Your own pushes are not counted as moved. One writer per file; parallel writers each get a worktree. Never force-push.
 4. **Old / live / new for every fix.** Run `check compare` on the version before the fix, the live base and the fix. Every difference must be one you meant; explain each under Claims.

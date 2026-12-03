@@ -10,7 +10,7 @@ import pytest
 import anti_sabotage as sl
 from conftest import SCRIPT, git, run_script
 
-COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done", "status"]
+COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done", "status", "constraint"]
 
 
 def _calls(name):
