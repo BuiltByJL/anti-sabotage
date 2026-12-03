@@ -1,6 +1,9 @@
 import json
+import re
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "anti-sabotage"   # AGENTS.md and evals/ stay at the repo root
@@ -8,13 +11,59 @@ sys.path.insert(0, str(SKILL / "scripts"))
 import anti_sabotage as sl  # noqa: E402
 
 
-def test_skill_frontmatter_and_length():
+def _frontmatter():
+    try:
+        import yaml
+    except ImportError:
+        pytest.fail("PyYAML is needed to check SKILL.md frontmatter: pip install -e '.[test]' (or pip install pyyaml)")
     text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    assert text.startswith("---\nname: anti-sabotage\ndescription: Use when")
-    desc = text.split("description: ", 1)[1].split("\n", 1)[0]
+    assert text.startswith("---\n"), "SKILL.md must start with a --- frontmatter line"
+    raw = text[4:].split("\n---\n", 1)[0]
+    return yaml.safe_load(raw)
+
+
+# Keys Claude Code and the Agent Skills format document for SKILL.md frontmatter.
+KNOWN_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools", "version",
+              "argument-hint", "when_to_use", "disable-model-invocation", "user-invocable", "model"}
+
+
+def test_skill_frontmatter_is_valid_yaml():
+    meta = _frontmatter()
+    assert isinstance(meta, dict), f"frontmatter is not a mapping: {meta!r}"
+    assert meta.get("name") == "anti-sabotage"
+    desc = meta.get("description")
+    assert isinstance(desc, str) and desc.startswith("Use when")
     assert len(desc) <= 1024
-    assert "Use when" in desc
-    assert len(text.splitlines()) <= 200
+    assert set(meta) <= KNOWN_KEYS, f"unknown frontmatter keys: {set(meta) - KNOWN_KEYS}"
+
+
+def test_skill_length():
+    assert len((SKILL / "SKILL.md").read_text(encoding="utf-8").splitlines()) <= 200
+
+
+def test_pyproject_has_a_test_extra_with_pyyaml():
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    try:
+        import tomllib  # Python 3.11+
+    except ImportError:  # 3.10: read the one line
+        assert "[project.optional-dependencies]" in text and 'test = ["pytest", "pyyaml"]' in text
+        return
+    test = tomllib.loads(text)["project"]["optional-dependencies"]["test"]
+    assert "pytest" in test and "pyyaml" in test
+
+
+CORE_MD = SKILL / "core.md"
+
+
+def test_core_md_is_the_tiny_always_on_core():
+    assert CORE_MD.is_file(), "skills/anti-sabotage/core.md is missing"
+    text = CORE_MD.read_text(encoding="utf-8")
+    assert len(text.split()) <= 70
+    assert text.startswith("anti-sabotage (tiny core):")
+    flat = " ".join(text.split())
+    for phrase in ["standing rules", "cannot be undone", "Run the tests before saying done",
+                   "say what you did not check", "stop and report", "my answer would change if X"]:
+        assert phrase in flat, phrase
 
 
 def test_skill_body_word_budget():
@@ -29,10 +78,22 @@ def test_agents_md_points_to_the_installed_guide_and_skips_repeat_setup():
     assert "`.anti-sabotage/references/on-demand.md`" in text
 
 
-def test_agents_md_tells_other_tools_to_read_the_message_log_at_session_start():
+def test_agents_md_reads_only_the_saved_rules_at_session_start():
     text = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
-    assert "At session start, read `.anti-sabotage/requests.md`" in text
+    assert "At session start, read only the saved rules" in text
+    assert "`.anti-sabotage/rules.md`" in text and "`.anti-sabotage/requests.md`" in text
+    assert "not the whole" in text  # the raw message log can be long: read its rule lines, not all of it
     assert 'check rules add "' in text  # no hook outside Claude Code: record a rule when it is given
+    assert "Nothing is captured automatically here" in text
+
+
+def test_agents_md_keeps_small_jobs_out_of_setup():
+    text = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+    assert "Small jobs run no setup" in text
+    setup = text.split("**Setup", 1)[1].split("**", 2)[1]  # the sentence after the bold Setup label
+    assert "only when the user asks" in setup and "publish" in setup, setup
+    assert not re.search(r"(every|each) (job|task|session)[^.]*(setup|init)|(setup|init)[^.]*(every|each) "
+                         r"(job|task|session)", text, re.IGNORECASE)
 
 
 def test_ledger_template_has_no_hand_filled_locked_table():
@@ -65,6 +126,8 @@ def test_the_core_is_in_both_always_loaded_files():
 def test_heavy_checks_are_on_demand_and_the_skill_points_there():
     text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     assert "references/on-demand.md" in text and "Small jobs run no setup" in text
+    body = " ".join(text.split("\n---\n", 1)[1].split())
+    assert "start of long" not in body  # references are read at a named gate or when asked, not at startup
     ref = (SKILL / "references/on-demand.md").read_text(encoding="utf-8")
     for word in ["check init", "check drift", "check git", "check compare", "check done --final",
                  "reviewer-brief.md", "check constraint", "check sweep", "Dead ends"]:
@@ -111,9 +174,7 @@ PUSH_RULE = "before any push or merge, fetch; if the base moved, integrate and r
 
 
 def test_the_push_rule_is_in_the_always_loaded_text():
-    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    desc = text.split("description: ", 1)[1].split("\n", 1)[0]
-    assert PUSH_RULE in desc
+    assert PUSH_RULE in _frontmatter()["description"]
     agents = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
     assert PUSH_RULE in agents
 
@@ -133,3 +194,41 @@ def test_reviewer_brief_is_narrow():
 
 def test_agents_md_word_budget():
     assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8").split()) <= 200
+
+
+TEXT_FILES = ["SKILL.md", "core.md", "AGENTS.md", "references/on-demand.md", "references/when-to-check.md",
+              "templates/LEDGER.md", "templates/reviewer-brief.md"]
+
+
+def _read(f):
+    return ((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8")
+
+
+def test_no_words_that_claim_intent():
+    for f in TEXT_FILES:
+        low = _read(f).lower()
+        for word in ["on purpose", "deliberately", "lazy", "cheat"]:
+            assert word not in low, f"{f} contains {word!r}"
+
+
+def test_capture_is_said_to_be_automatic_only_in_claude_code():
+    for f in ["SKILL.md", "AGENTS.md", "references/on-demand.md", "references/when-to-check.md"]:
+        text = " ".join(_read(f).split())
+        assert "shown at session start" not in text or "In Claude Code" in text, f
+        assert "In Claude Code" in text or "only in Claude Code" in text, f
+        assert "Codex" in text or "Nothing is captured automatically here" in text, f
+
+
+def test_reviewer_re_review_is_disclosed():
+    for f in ["references/on-demand.md", "references/when-to-check.md", "templates/reviewer-brief.md"]:
+        text = " ".join(_read(f).split())
+        assert "each review is another model call" in text, f
+        assert "at most once" not in text, f
+
+
+def test_no_claims_of_proven_savings_or_test_results():
+    for f in TEXT_FILES:
+        low = " ".join(_read(f).lower().split())
+        for phrase in ["proven", "saves tokens", "catches mistakes", "benchmark", "tests show", "% fewer",
+                       "v0.3", "won ", "beat"]:
+            assert phrase not in low, f"{f} contains {phrase!r}"

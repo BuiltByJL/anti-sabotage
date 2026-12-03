@@ -1,6 +1,65 @@
 # Changelog
 
-## 0.4.0 (2026-12-03): rules kept by machine, tiny core, heavy checks on demand
+## 0.4.1 (2026-12-03): fixes from the v0.4 reviews
+
+No new features. The always-on text stays short. Not measured: nothing here is claimed to save tokens or to catch
+mistakes; that needs the counted test.
+
+### Done gate (`check done`)
+- The tests now run from the folder they were set up in (saved as `test_cwd`), not always the project root. State
+  saved by 0.4.0 or older has no folder: the gate says so and flags it for review.
+- If that folder no longer exists, the gate says "could not check" instead of running from the wrong place.
+- The locked-files check now runs after the test and Done-when commands, so a command that rewrites a locked file
+  is caught.
+- A branch that accepted the base as read but never merged or rebased onto it is reported as BEHIND (`git` and
+  `done`), and `accept-base` says so when it is run.
+
+### No false all-clear
+- Test counts: skipped, xfailed, deselected, todo and pending tests no longer count as run; xpassed does. Jest and
+  vitest count only passed and failed. Added mocha. Go "[no test files]" counts as 0 tests.
+- `compare` stops with "could not compare" when every version failed.
+- `git status` failing (not a git folder, git error) is "could not check", never "clean" or "no changes"; another
+  copy of the repo that cannot be read is listed in a NOTE.
+- `rules` and `rules add` / `drop` say "could not read saved rules" or "rule not saved" instead of printing no
+  rules or "Added" when the log is unsafe or unwritable.
+- The hook warns on stderr when a message is not saved, and session start prints a line when it cannot read the
+  rules, instead of printing nothing.
+
+### Prompt-log privacy (Claude Code hooks)
+- `.anti-sabotage/requests.md` is added to `.git/info/exclude` before anything is written; if that fails, or the
+  file is tracked by git, a symbolic link or outside the project, the message is not saved and a warning is shown.
+- The state folder and log are created private to the user. Writes from two sessions at once are locked, so
+  neither loses or mixes entries. Windows falls back to a lock file.
+- Very long messages keep their head and tail with a marker; hook input is read with a size limit and a message
+  over it is not saved and says so.
+
+### Rule picker (what session start shows)
+- Better at telling a rule from a statement of fact or tool output: quoted text, error blocks and wrapped lines
+  are handled; a short quote inside the user's own rule stays.
+- A long rule is shown as head, marker and tail, with a pointer to `check rules`, never silently cut.
+- Log entries are numbered (`#<n>`), so session start can read only the end of a big log and still order hand
+  changes (`rules add` / `drop`). Logs from 0.4.0 still read.
+- The picker can miss a rule. SKILL.md says to run `check rules` and add any missing rule with `check rules add`.
+
+### Startup cost
+- Session start reads only the last 256 KB of the log; `check rules` reads all of it.
+- The whole block printed at session start (core and rules) stays within about 400 tokens (estimate: 3.5 ASCII
+  characters per token; each non-ASCII character counted as one token).
+
+### Core printed at session start
+- New `skills/anti-sabotage/core.md`: the three core rules, printed first by the `SessionStart` hook. If the file
+  is missing, only the rules print.
+
+### Text and YAML header
+- SKILL.md `description` is now quoted, so the YAML header parses everywhere (the unquoted colons broke strict
+  parsers).
+- SKILL.md says where the rules come from: in Claude Code the hooks save the user's messages and show recent
+  rule-like sentences at session start (capped); in Codex and Cursor nothing is captured automatically. AGENTS.md,
+  `on-demand.md`, `when-to-check.md` and `reviewer-brief.md` say the same and drop wording that implied intent
+  ("deliberate"), "catch" claims and "once at the start" setup (setup is on demand).
+- `pyproject.toml`: a `test` extra (pytest, pyyaml).
+
+## 0.4.0 (2026-12-03): rules saved by hooks (Claude Code), tiny core, heavy checks on demand
 
 Spec: docs/specs/2026-12-03-v04-spec.md. Council: docs/council/2026-12-03-v04-verdict.md. Not tested yet: the
 counted test against `without` and `reminder` on new blind tasks is a separate step.

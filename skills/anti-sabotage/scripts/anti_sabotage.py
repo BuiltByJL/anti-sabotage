@@ -30,7 +30,7 @@ try:  # same folder: the standing-rules log the hooks write. A checker copied al
 except ImportError:
     hook = None
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 STATE_VERSION = 2
@@ -700,9 +700,14 @@ def _cmd_init(root, a):
     local = "shared with git (--shared)" if a.shared else "local (kept out of git)"
     print(f"Set up: {rep['total']} file(s) locked{where_base}. LEDGER.md and state are {local}.")
     if a.run:
+        try:  # the folder it runs from, so `done` re-runs it there (two packages: two `npm test`s)
+            test_cwd = cwd.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            raise SetupError(f"--run: the current folder {cwd} is outside the project folder {root}.")
         with _state_lock(root):
             state = load_state(root)
             state["test_cmd"] = a.run
+            state["test_cwd"] = test_cwd
             _save_state(root, state)
         code = max(code, run_string(root, a.run, label="tests", cwd=cwd))
     print("\n".join(_cheat_sheet()))
@@ -820,11 +825,15 @@ def _uncommitted(path: Path, ignore_ledger: bool = False) -> list:
     """Changed or new files not committed (the checker's own data never counts).
 
     ignore_ledger: LEDGER.md is a log that `run` writes to; it is not part of what a check tests.
+    Raises SetupError when `git status` fails: an unreadable tree is "could not check", not "no changes".
     """
     # -z: no quoting of unusual names. -uall: files, not folders. --no-renames: old and new names.
     r = subprocess.run(["git", "status", "--porcelain", "-z", "-uall", "--no-renames"], cwd=path,
                        capture_output=True, **TEXT)
-    entries = r.stdout.split("\0") if r.returncode == 0 else []
+    if r.returncode != 0:
+        why = r.stderr.strip().splitlines()[0] if r.stderr.strip() else f"exit {r.returncode}"
+        raise SetupError(f"could not check uncommitted changes in {path}: git status failed ({why}).")
+    entries = r.stdout.split("\0")
     install = _unchanged_install(Path(path))
     return [e[3:] for e in entries if len(e) > 3 and not _own_data(e[3:]) and e[3:] not in install
             and not (ignore_ledger and e[3:] == LEDGER)]
@@ -858,13 +867,17 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
     merge_base = git(root, "merge-base", "HEAD", ref)
     mine = _changed_files(root, merge_base, "HEAD") | set(_uncommitted(root))
     theirs = _changed_files(root, merge_base, ref)
-    dirty = []
+    dirty, unreadable = [], []
     here = root.resolve()
     for line in git(root, "worktree", "list", "--porcelain").splitlines():
         if line.startswith("worktree "):
             p = Path(line[len("worktree "):]).resolve()
-            if p != here and p.exists() and _uncommitted(p):
-                dirty.append(str(p))
+            if p != here and p.exists():
+                try:
+                    if _uncommitted(p):
+                        dirty.append(str(p))
+                except SetupError:
+                    unreadable.append(str(p))
     moved = recorded is not None and recorded != current
     if moved:
         # My own push (or, with no remote, my own commit) moves the base too. That is fine when the
@@ -873,11 +886,15 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
         moved = not (_is_ancestor(root, recorded, current) and _is_ancestor(root, current, "HEAD"))
         if not moved:
             _record_base(root, base, current)
+    # accept-base records that the base's change was read, not that it is in this branch. Until it
+    # is (merge or rebase), the branch is behind, whatever else the check finds.
+    behind = (recorded is not None and bool(recorded_base.get("accepted"))
+              and not _is_ancestor(root, recorded, "HEAD"))
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
         "refreshed": fetch and has_origin, "has_origin": has_origin,
-        "moved": moved,
-        "overlap": sorted(mine & theirs), "dirty_worktrees": dirty,
+        "moved": moved, "behind": behind,
+        "overlap": sorted(mine & theirs), "dirty_worktrees": dirty, "unreadable_worktrees": unreadable,
     }
 
 
@@ -923,18 +940,24 @@ def _git_lines(st: dict):
         lines.append(f"{st['ref']} has not moved since it was recorded.")
     else:
         lines.append(f"{st['ref']} is at {st['current'][:9]} (nothing recorded to compare with).")
+    if st.get("behind"):
+        lines += [f"BEHIND: this branch does not contain {st['ref']} at {st['recorded'][:9]}: accept-base "
+                  "recorded it as read, but it is not integrated.",
+                  f"  Integrate it (git merge {st['ref']}, or git rebase {st['ref']}), then re-test."]
     if st["overlap"]:
         lines.append("OVERLAP: these files changed both here and on the base: "
                      + ", ".join(_esc(f) for f in st["overlap"]))
     lines += [f"NOTE: another copy of this repo has unsaved changes: {p}" for p in st["dirty_worktrees"]]
-    return lines, bool(st["moved"] or st["overlap"])
+    lines += [f"NOTE: could not check another copy of this repo for unsaved changes (git status failed): {p}"
+              for p in st.get("unreadable_worktrees", [])]
+    return lines, bool(st["moved"] or st.get("behind") or st["overlap"])
 
 
 def _cmd_git(root, a):
     lines, problem = _git_lines(git_state(root, a.base, fetch=not a.no_fetch))
     print("\n".join(lines))
     if problem:
-        _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))])
+        _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))])
     if not problem:
         print("No race found.")
     return 1 if problem else 0
@@ -951,7 +974,8 @@ def accept_base(root: Path, base=None):
         ref = _base_ref(root, base)
         commit = _rev(root, ref, f"Base {ref}")
         old = recorded.get("commit") if recorded.get("branch") == base else None
-        state["base"] = {"branch": base, "commit": commit}
+        # "accepted": read, not integrated; `git` reports BEHIND until HEAD contains this commit.
+        state["base"] = {"branch": base, "commit": commit, "accepted": True}
         _save_state(root, state)
     return ref, old, commit
 
@@ -960,6 +984,9 @@ def _cmd_accept_base(root, a):
     ref, old, new = accept_base(root, a.base)
     was = f" (was {old[:9]})" if old and old != new else ""
     print(f"Recorded {ref} at {new[:9]} as the base{was}.")
+    if not _is_ancestor(root, new, "HEAD"):
+        print(f"NOTE: {ref} at {new[:9]} has commits not in this branch. Accepting it does not integrate "
+              f"it: `git` and `done` report BEHIND until you merge or rebase onto {ref} and re-test.")
     return 0
 
 
@@ -1044,6 +1071,13 @@ def _cmd_compare(root, a):
             differs = True
             print("\n".join(difflib.unified_diff(r["output"].splitlines(), new["output"].splitlines(),
                                                  fromfile=r["name"], tofile="new", lineterm="")))
+    if all(r["exit"] != 0 for r in res):  # no version ran the command successfully
+        codes = ", ".join(f"{r['name']} {r['exit']}" for r in res)
+        sys.stdout.flush()
+        raise SetupError(f"could not compare: every version failed (exit {codes}), so none of them was "
+                         "tested" + (" (their outputs differ, shown above)" if differs else "")
+                         + ". Fix the command or the setup (each version runs in a fresh checkout: no "
+                         "installed packages or build output), then compare again.")
     print("Outputs differ: check every difference is one you meant." if differs
           else "Same output on every version.")
     return 1 if differs else 0
@@ -1111,39 +1145,48 @@ def _cmd_sweep(root, a):
 
 # ---------- run ----------
 
-_NOT_RUN = ("skipped", "xfailed", "xpassed", "deselected")  # in a summary, but these did not run
+_NOT_RUN = ("skipped", "xfailed", "deselected")  # in a summary, but these did not run
+_RAN = r"(\d+) (?:passed|failed)\b"  # jest and vitest: only these ran (not skipped, todo, pending)
 
 
 def count_tests(output: str):
     """How many tests ran, from common runners' summary lines. None when no summary is found.
 
-    Skipped, xfailed, xpassed and deselected tests did not run. A summary where none ran is 0.
+    Skipped, xfailed, deselected, todo and pending tests did not run; an xpassed test (unittest: an
+    unexpected success) did run. A summary where none ran is 0, so it can never pass as a test run.
     """
     cargo = re.findall(r"^test result: \w+\. (\d+) passed; (\d+) failed", output, re.M)
     if cargo:
         return sum(int(p) + int(f) for p, f in cargo)
-    jest = re.findall(r"^Tests:\s.*?(\d+) total", output, re.M)
-    if jest:
-        return int(jest[-1])
-    vitest = re.findall(r"^\s*Tests\s+.*\((\d+)\)\s*$", output, re.M)
-    if vitest:
-        return int(vitest[-1])
-    words = "passed|failed|errors?|no tests ran|" + "|".join(_NOT_RUN)
+    jest = re.findall(r"^Tests:\s.*?\d+ total.*$", output, re.M)
+    if jest:  # "Tests: 1 failed, 2 skipped, 5 passed, 8 total": the total includes skipped ones
+        return sum(int(n) for n in re.findall(_RAN, jest[-1]))
+    vitest = re.findall(r"^\s*Tests\s+.*\(\d+\)\s*$", output, re.M)
+    if vitest:  # " Tests  1 failed | 3 passed | 2 skipped (6)"
+        return sum(int(n) for n in re.findall(_RAN, vitest[-1]))
+    words = "passed|failed|errors?|xpassed|no tests ran|" + "|".join(_NOT_RUN)
     pytest = [ln for ln in output.splitlines() if re.search(rf"\b({words})\b.* in [\d.]+s", ln)]
     if pytest:
-        return sum(int(n) for n in re.findall(r"(\d+) (?:passed|failed|errors?)\b", pytest[-1]))
+        return sum(int(n) for n in re.findall(r"(\d+) (?:passed|failed|errors?|xpassed)\b", pytest[-1]))
     unittest = list(re.finditer(r"^Ran (\d+) tests?\b", output, re.M))
     if unittest:
         ran = int(unittest[-1].group(1))
         # The status line after it: "OK (skipped=2)", "FAILED (failures=1, expected failures=1)".
         status = re.search(r"^(?:OK|FAILED)\b.*$", output[unittest[-1].end():], re.M)
         if status:
-            for what in ("skipped", "expected failures", "unexpected successes"):
+            for what in ("skipped", "expected failures"):
                 m = re.search(rf"\b{what}=(\d+)", status.group(0))
                 ran -= int(m.group(1)) if m else 0
         return max(ran, 0)
-    go = [m for m in re.findall(r"^(?:ok|FAIL)\s+\S+(.*)$", output, re.M) if "[no tests to run]" not in m]
-    return len(go) if go else None
+    mocha = re.findall(r"^\s*(\d+) (passing|failing)\b", output, re.M)
+    if any(kind == "passing" for _, kind in mocha):  # "  3 passing (12ms)", "  1 failing", "  2 pending"
+        return sum(int(n) for n, _ in mocha)
+    # go test: one "ok"/"FAIL" line per package. "[no test files]" or "[no tests to run]" ran none.
+    none = r"\[no test(?: files|s to run)\]"
+    go = [m for m in re.findall(r"^(?:ok|FAIL)\s+\S+(.*)$", output, re.M) if not re.search(none, m)]
+    if go:
+        return len(go)
+    return 0 if re.search(rf"^(?:ok|\?)\s+\S+.*{none}", output, re.M) else None
 
 
 _RUN_LOGS = f"{STATE_DIR}/runs/"
@@ -1260,8 +1303,14 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
     if tests == 0:
         problems.append("0 tests ran")
     commit = git(root, "rev-parse", "--short", "HEAD", check=False) or "no-commit"
-    if _uncommitted(root, ignore_ledger=True):
+    try:
+        dirty = _uncommitted(root, ignore_ledger=True)
+    except SetupError:  # not a git folder, or git status failed: say so, never "clean"
+        dirty = None
+    if dirty:
         commit += "+dirty"  # the tested code is not all in that commit
+    elif dirty is None and commit != "no-commit":
+        commit += "+unchecked"  # could not check for uncommitted changes
     today = datetime.date.today().isoformat()
     shown_label = _esc(label.replace("|", "/"))
     dropped = accepted = None
@@ -1390,21 +1439,24 @@ def _section_items(sections: dict, name: str) -> list:
             and not ln.strip().startswith(("(", "<!--", "date |"))]
 
 
+def _test_folder(root: Path, state: dict):
+    """(folder to run the locked test command in, note or None, could-not-check reason or None)."""
+    if "test_cwd" not in state:  # state from 0.4.0 or older: the folder was never saved
+        return root, (f"the folder the test command was set up from was not recorded (state from 0.4.0 or "
+                      f"older), so it ran from the project root, {_shown(root)}; if it belongs in a "
+                      "sub-folder, this result is for the wrong folder. Record it: set \"test_cwd\" (the "
+                      f"folder, relative to the project root) in {STATE_DIR}/{STATE_FILE}"), None
+    folder = root / state["test_cwd"]
+    if not folder.is_dir():
+        return folder, None, (f"could not check: the tests' folder {state['test_cwd']!r} (where the "
+                              "command was set up) no longer exists")
+    return folder, None, None
+
+
 def _cmd_done(root, a):
     state = load_state(root)
-    failed, unchecked, alerts = [], [], []
-    print("1. Locked files")
-    if _nothing_locked(state):
-        print(f"   nothing is locked, so nothing was checked. Lock the goal, tests and scorer: "
-              f"{cmd('lock <files or folders>')}")
-        failed.append("nothing is locked")
-    else:
-        lines = _drift_lines(root)
-        print("\n".join(f"   {ln}" for ln in lines) if lines else "   unchanged")
-        if lines:
-            failed.append("a locked file changed")
-            alerts += [f"drift: {ln}" for ln in lines]
-    print("2. Base branch")
+    failed, unchecked, alerts, review = [], [], [], []
+    print("1. Base branch")
     if not state["base"]:
         print("   no base recorded (skipped)")
     else:
@@ -1416,18 +1468,29 @@ def _cmd_done(root, a):
         print("\n".join(f"   {ln}" for ln in lines))
         if problem:
             failed.append("the base check failed")
-            alerts += [f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))]
-    print("3. Tests (the command locked at setup)")
-    results = {}
+            alerts += [f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))]
+    print("2. Tests (the command locked at setup, run from the folder it was set up in)")
+    results = {}  # (command, folder) -> exit code: a Done-when box with the same run is not re-run
     test_cmd = state.get("test_cmd")
     if not test_cmd:
         print("   none recorded (init --run sets one)")
     else:
-        results[test_cmd] = run_string(root, test_cmd, label="tests")
-        if results[test_cmd] != 0:
-            failed.append("the tests failed")
-            alerts.append("done: the tests failed at the gate")
-    print("4. Done when (LEDGER.md; a box with a `command` is run and ticked from the run)")
+        folder, note, cannot = _test_folder(root, state)
+        if cannot:
+            print(f"   {cannot}")
+            unchecked.append("the tests could not be run (their folder is gone)")
+        else:
+            if note:
+                print(f"   NOTE: {note}")
+                review.append("the tests' folder was not recorded; they ran from the project root")
+            elif folder.resolve() != root.resolve():
+                print(f"   in {state['test_cwd']}/")
+            key = (test_cmd, folder.resolve())
+            results[key] = run_string(root, test_cmd, label="tests", cwd=folder)
+            if results[key] != 0:
+                failed.append("the tests failed")
+                alerts.append("done: the tests failed at the gate")
+    print("3. Done when (LEDGER.md; a box with a `command` is run from the project root and ticked from the run)")
     ledger = root / LEDGER
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
     boxes = [ln.strip() for ln in sections.get("done when", []) if _BOX.match(ln)]
@@ -1436,10 +1499,11 @@ def _cmd_done(root, a):
         m = _BOX_CMD.search(box)
         if m:
             command = m.group(1).strip()
-            if command not in results:
+            key = (command, root.resolve())
+            if key not in results:
                 print(f"   running: {command}")
-                results[command] = run_string(root, command, silent_ok=True)
-            ok = results[command] == 0
+                results[key] = run_string(root, command, silent_ok=True)
+            ok = results[key] == 0
             _set_box(root, box, ok)
             if not ok:
                 unticked.append(box)
@@ -1456,6 +1520,18 @@ def _cmd_done(root, a):
         print("\n".join(f"   NOT TICKED: {b}" for b in unticked) if unticked else f"   all {len(boxes)} ticked")
         if unticked:
             failed.append(f"{len(unticked)} Done-when box(es) not ticked")
+    # Checked after the runs above: a test or Done-when command that rewrites a locked file is caught.
+    print("4. Locked files (checked after the runs above)")
+    if _nothing_locked(state):
+        print(f"   nothing is locked, so nothing was checked. Lock the goal, tests and scorer: "
+              f"{cmd('lock <files or folders>')}")
+        failed.append("nothing is locked")
+    else:
+        lines = _drift_lines(root)
+        print("\n".join(f"   {ln}" for ln in lines) if lines else "   unchanged")
+        if lines:
+            failed.append("a locked file changed")
+            alerts += [f"drift: {ln}" for ln in lines]
     print("5. Open items (read each one: close it or say why it can wait)")
     items = _section_items(sections, "open")
     print("\n".join(f"   {i}" for i in items) if items else "   (none)")
@@ -1467,7 +1543,7 @@ def _cmd_done(root, a):
         return 1 if failed else 2  # 2: the only failures are checks that could not run
     earlier = load_state(root).get("alerts", [])
     size = diff_size(root, state)
-    why = [f"a check failed earlier: {x}" for x in earlier]
+    why = [f"a check failed earlier: {x}" for x in earlier] + review
     if size is None:
         why.append("diff size unknown (no git commit to measure from)")
     elif size[0] > LARGE_LINES or size[1] > LARGE_FILES:
@@ -1539,7 +1615,19 @@ def _cmd_rules(root, a):
     """The user's standing rules: from their logged messages (hooks) plus hand-added ones, minus dropped ones."""
     if hook is None:
         raise SetupError(f"anti_sabotage_hook.py is missing next to {SCRIPT.name}; copy the whole scripts/ folder.")
-    rules = hook.standing_rules(root)
+    # Never a false all-clear: a log that cannot be read safely, or a rule that cannot be saved privately
+    # (tracked by git, a symbolic link, no git exclusion), is an error, not "no rules" or "Added".
+    try:
+        rules = hook.standing_rules(root)
+    except (hook.Unsafe, OSError) as e:
+        raise SetupError(f"could not read saved rules ({getattr(e, 'strerror', None) or e}).") from None
+    try:
+        return _cmd_rules_change(root, a, rules)
+    except (hook.Unsafe, OSError) as e:
+        raise SetupError(f"rule not saved: {getattr(e, 'strerror', None) or e}.") from None
+
+
+def _cmd_rules_change(root, a, rules):
     if a.action == "add":
         if not a.text or not a.text.strip():
             raise SetupError("rules add needs the rule, in the user's words.")

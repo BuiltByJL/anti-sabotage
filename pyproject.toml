@@ -3,5 +3,8 @@ name = "straight-line"
 version = "0.1.0"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+test = ["pytest", "pyyaml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "bench/tests"]

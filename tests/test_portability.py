@@ -81,7 +81,7 @@ def test_output_survives_a_console_that_cannot_print_the_text(repo):
 def test_version():
     r = run_script("--version")
     assert r.returncode == 0
-    assert r.stdout.strip() == "anti-sabotage 0.4.0"
+    assert r.stdout.strip() == "anti-sabotage 0.4.1"
 
 
 def test_help_lists_every_command_with_a_description():

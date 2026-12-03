@@ -1,6 +1,6 @@
 {
   "name": "anti-sabotage",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Keeps the user's standing rules across sessions (hooks log each message and show the rules at session start), plus free scripted checks used on demand before a merge, push, submit or publish.",
   "author": {
     "name": "Jayden Ling"
