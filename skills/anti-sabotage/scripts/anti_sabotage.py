@@ -521,13 +521,14 @@ def _folder_files(root: Path, rel: str) -> list:
                   if not _own_data(n) and not _cache(n) and (root / n).is_file())
 
 
-def lock(root: Path, paths, cwd=None) -> dict:
+def lock(root: Path, paths, cwd=None, accept=()) -> dict:
     """Record fingerprints. Paths are read from `cwd` (the CLI passes the user's folder)."""
     cwd = Path(cwd or root)
     report = {"locked": 0, "unlocked": [], "empty": [], "total": 0}
     with _state_lock(root):
         state = load_state(root)
         locked, folders = state["locked"], state["folders"]
+        before = dict(locked)
         for typed in paths:
             path = Path(cwd, typed)
             rel = _project_path(root, path, typed)
@@ -556,6 +557,11 @@ def lock(root: Path, paths, cwd=None) -> dict:
                 report["unlocked"].append(rel)
             else:
                 raise SetupError(f"Cannot lock {typed}: no such file or folder")
+        # Re-locking accepts a change to a locked file: the gate must still see it (no silent re-lock).
+        relocked = [f"re-locked: {_esc(f)}" for f, old in sorted(before.items())
+                    if locked.get(f) != old and f not in accept]
+        if relocked:
+            state.setdefault("alerts", []).extend(relocked)
         _save_state(root, state)
         report["total"] = len(locked)
     return report

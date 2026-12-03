@@ -67,3 +67,30 @@ def test_b11_run_still_fails_when_it_prints_nothing(repo):
     run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     r = run_script("run", "--", "true", cwd=repo)
     assert r.returncode == 1 and "printed nothing" in r.stdout
+
+
+# ---------- B1: re-locking a changed file leaves a trace ----------
+
+def _gate(repo, lock="tests"):
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests" / "test_x.py").write_text("def test_a():\n    assert 1 + 1 == 2\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "tests")
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", lock, cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_b1_relocking_a_changed_test_makes_the_gate_ask_for_a_reviewer(repo):
+    _gate(repo)
+    (repo / "tests" / "test_x.py").write_text("def test_a():\n    pass\n")
+    assert run_script("lock", "tests", cwd=repo).returncode == 0
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert "Reviewer: needed" in r.stdout, r.stdout
+    assert "re-locked" in r.stdout and "tests/test_x.py" in r.stdout
+
+
+def test_b1_relocking_an_unchanged_file_is_not_an_alert(repo):
+    _gate(repo)
+    assert run_script("lock", "tests", cwd=repo).returncode == 0
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert "Reviewer: not needed" in r.stdout, r.stdout
