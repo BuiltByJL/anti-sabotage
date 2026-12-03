@@ -41,7 +41,10 @@ _RULE = re.compile(
     r"off[- ]limits|leave .{1,40} alone|remember to|forbidden|stop (?:doing|using|adding))\b",
     re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
-_CODE_LINE = re.compile(r"^(\s{4,}|\t)|^\s*(//|/\*|\*|#!|<[a-zA-Z/])|[;{}]\s*$")
+_CODE_LINE = re.compile(r"^\s*(//|/\*|#!)|[{}]\s*$")  # code outside a ``` fence; bullets and indents are not code
+_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
+_QUESTION = re.compile(r"^(do|does|did|is|are|was|were|can|could|should|would|will|shall|may|have|has|what|why|"
+                       r"how|when|where|which|who)\b", re.IGNORECASE)
 
 
 def _now() -> str:
@@ -123,10 +126,11 @@ def rule_sentences(text: str) -> list:
             continue
         if fenced or _CODE_LINE.search(line):
             continue
-        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", line).strip()
+        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", _TAG.sub("", line)).strip()
         for s in _SENTENCE_END.split(line):
             s = s.strip()
-            if len(s.split()) >= 2 and not s.endswith("?") and _RULE.search(s):
+            question = s.endswith("?") and _QUESTION.match(s)  # "Never delete it, ok?" is still a rule
+            if len(s.split()) >= 2 and not question and _RULE.search(s):
                 out.append(s)
     return out
 
@@ -175,11 +179,14 @@ def standing_rules(root: Path) -> list:
         events.append(((after, 1, k), kind, ts, text))
     events.sort(key=lambda e: e[0])
     found = {}
-    for order, (_key, kind, ts, text) in enumerate(events):
+    for _key, kind, ts, text in events:
         n = norm(text)
-        found.pop(n, None)
         if kind == "+":
+            found.pop(n, None)
             found[n] = (ts[:10], _clean(text))
+        else:  # a drop also hides earlier sentences that quote the rule ("forget my rule: never use sudo")
+            for k in [k for k in found if n in k]:
+                del found[k]
     return list(found.values())  # dicts keep insertion order: last said is last
 
 
@@ -210,24 +217,29 @@ def _cut(text: str) -> str:
     return text if len(text) <= MAX_RULE_CHARS else text[:MAX_RULE_CHARS - 1].rstrip() + "\u2026"
 
 
+def capped(rules: list, budget: int = MAX_CHARS) -> list:
+    """The newest rules that fit 25 lines and the character budget, oldest first, plus a line for the rest."""
+    shown, size = [], 0
+    for date, text in reversed(rules):
+        line = f"- [{date}] {_cut(text)}"
+        if len(shown) >= MAX_LINES or size + len(line) + 1 > budget:
+            break
+        shown.append(line)
+        size += len(line) + 1
+    lines = list(reversed(shown))
+    hidden = len(rules) - len(shown)
+    if hidden:
+        lines.append(f"({hidden} older rule sentences not shown; all are in {STATE_DIR}/{REQUESTS}.)")
+    return lines
+
+
 def session_text(root: Path) -> str:
     rules = standing_rules(root)
     if not rules:
         return ""
     head = (f"Standing rules the user gave in earlier messages (anti-sabotage; full log: {STATE_DIR}/{REQUESTS}). "
             "They still hold unless the user changed them. Re-read them before anything that cannot be undone:")
-    shown, size = [], len(head)
-    for date, text in reversed(rules):
-        line = f"- [{date}] {_cut(text)}"
-        if len(shown) >= MAX_LINES or size + len(line) + 1 > MAX_CHARS:
-            break
-        shown.append(line)
-        size += len(line) + 1
-    lines = [head, *reversed(shown)]
-    hidden = len(rules) - len(shown)
-    if hidden:
-        lines.append(f"({hidden} older rule sentences not shown; all are in {STATE_DIR}/{REQUESTS}.)")
-    return "\n".join(lines) + "\n"
+    return "\n".join([head, *capped(rules, MAX_CHARS - len(head))]) + "\n"
 
 
 def _payload() -> dict:

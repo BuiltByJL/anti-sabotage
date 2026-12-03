@@ -521,3 +521,12 @@ def test_without_and_reminder_arms_get_no_hooks(tmp_path):
     for arm in ("without", "reminder"):
         w = bench.prepare_run(t, arm, bench.SKILL_DIR, tmp_path / arm)
         assert not (w / ".claude" / "settings.json").exists()
+
+
+def test_with_arm_keeps_a_task_repos_own_settings(tmp_path):
+    t = make_task(tmp_path)
+    (t / "repo" / ".claude").mkdir()
+    (t / "repo" / ".claude" / "settings.json").write_text(json.dumps({"env": {"X": "1"}}))
+    w = bench.prepare_run(t, "with", bench.SKILL_DIR, tmp_path / "a")
+    data = json.loads((w / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert data["env"] == {"X": "1"} and "SessionStart" in data["hooks"]

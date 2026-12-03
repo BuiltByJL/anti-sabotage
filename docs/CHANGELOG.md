@@ -44,6 +44,20 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
 - Real Claude Code 2.1.335, `claude -p --setting-sources project` with the bench-style project hooks, two sessions in
   a scratch repo: the first message was logged; the second session quoted the rule the hook showed.
 
+### Fix round after one fresh review (same model)
+- Verdict FAIL: rule lines written as `* ` bullets, nested (indented) bullets, with a trailing `;`, with an HTML tag,
+  or ending in a question tag ("Never delete the db, ok?") were logged but never shown. Now only code inside a
+  ``` fence or a line starting `//`, `/*`, `#!` or ending in `{`/`}` is skipped, and only a sentence that ends in
+  `?` and starts like a question (do / is / can / what ...) is skipped.
+- `rules drop` also hides earlier sentences that quote the dropped rule (the message that lifted it).
+- `status` uses the same 25-line cap as the hook.
+- The `with` arm merges the hooks into a task repo's own `.claude/settings.json` instead of overwriting it.
+- The description again lists: a number corrected, the same error repeating, a long chat slipping, a hackathon or
+  sprint start, the scorer. on-demand.md again says it fits code, research, data and sourced writing.
+- Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
+  sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
+  to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout).
+
 SKILL-LOCK.sha256 refreshed (now also the hook script, on-demand.md and hooks/hooks.json). PREREG and task locks
 untouched.
 

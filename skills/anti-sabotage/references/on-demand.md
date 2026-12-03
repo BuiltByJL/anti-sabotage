@@ -6,7 +6,8 @@ SKILL.md; the user's standing rules are kept by the hooks (`check rules`).
 
 Long or shared work loses results quietly, most often: a user's limit broken; the goal, metric or tests drifting;
 two sessions racing on one branch; a fix breaking something else; retries or extra agents burning the budget; a
-"done" nobody checked. These scripted checks catch them. They describe what happened, never intent.
+"done" nobody checked. These scripted checks catch them. They describe what happened, never intent. They fit code, research, data and
+sourced writing.
 
 ## Rules
 

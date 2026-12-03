@@ -223,3 +223,35 @@ def test_checker_copied_alone_still_runs_and_rules_says_what_is_missing(tmp_path
     r = subprocess.run([sys.executable, str(alone / "anti_sabotage.py"), "rules"], cwd=tmp_path,
                        capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 2 and "anti_sabotage_hook.py is missing" in r.stderr
+
+
+# ---------- fix round after the fresh review ----------
+
+def test_bullets_nested_bullets_semicolons_and_question_tags_are_rules(tmp_path):
+    say(tmp_path, "My rules:\n* Never push to main.\n- Keep tests green\n    - never touch prod\n"
+                  "Do not edit config.yaml;\nNever delete the db, ok?\n<b>Never</b> skip review.")
+    out = start(tmp_path)
+    for r in ["Never push to main.", "never touch prod", "Do not edit config.yaml;", "Never delete the db, ok?",
+              "Never skip review."]:
+        assert r in out, (r, out)
+
+
+def test_code_is_still_skipped(tmp_path):
+    say(tmp_path, "Here:\n```\n// never call this directly\nif (x) { always(); }\n```\nThanks.")
+    assert start(tmp_path) == ""
+
+
+def test_dropping_a_rule_also_hides_the_message_that_lifted_it(tmp_path):
+    say(tmp_path, "Never use sudo.")
+    say(tmp_path, "You can forget my rule: never use sudo.")
+    run_script("rules", "drop", "Never use sudo.", "--user-said", "You can forget my rule: never use sudo.",
+               cwd=tmp_path)
+    assert "sudo" not in start(tmp_path)
+
+
+def test_status_lists_the_rules_with_the_same_cap(repo):
+    for i in range(40):
+        say(repo, f"Never touch module_{i:02d}.")
+    run_script("init", "--base", "main", cwd=repo)
+    out = run_script("status", "--no-fetch", cwd=repo).stdout
+    assert "module_39" in out and "module_00" not in out and "not shown" in out

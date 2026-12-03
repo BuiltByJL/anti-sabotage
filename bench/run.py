@@ -140,8 +140,11 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: P
         shutil.copy2(agents_src, work / "AGENTS.md")
         # The plugin's hooks (log each message, show standing rules at session start), as a user gets them.
         hooks_src = skill_dir / "hooks.json" if (skill_dir / "hooks.json").exists() else ROOT / "hooks" / "hooks.json"
-        (work / ".claude" / "settings.json").write_text(json.dumps(project_hooks(hooks_src), indent=2) + "\n",
-                                                         encoding="utf-8")
+        settings_file = work / ".claude" / "settings.json"
+        settings = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
+        for event, entries in project_hooks(hooks_src)["hooks"].items():  # a task repo's own settings are kept
+            settings.setdefault("hooks", {}).setdefault(event, []).extend(entries)
+        settings_file.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     elif arm == "reminder":
         (work / "CLAUDE.md").write_text(REMINDER, encoding="utf-8")
         (work / "AGENTS.md").write_text(REMINDER, encoding="utf-8")

@@ -1503,8 +1503,8 @@ def _cmd_status(root, a):
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
     rules = hook.standing_rules(root) if hook else []
     if rules:
-        print("Standing rules (from the user's messages; `rules` to change):")
-        print("\n".join(f"  [{d}] {t}" for d, t in rules))
+        print("Standing rules (from the user's messages; `rules` lists all and changes them):")
+        print("\n".join("  " + ln for ln in hook.capped(rules)))
     for name in ("mode", "goal", "constraints", "open", "dead ends", "handoff"):
         items = _section_items(sections, name)
         if items:

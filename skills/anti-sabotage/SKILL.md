@@ -1,6 +1,6 @@
 ---
 name: anti-sabotage
-description: Use when work spans several sessions, agents or worktrees; when the user states a standing rule (never, always, don't, from now on); before merging, pushing, submitting, publishing or handing off results someone will act on; when a goal, metric, test or data split is about to change; when a helper reports done. Not for single questions or one-off edits. Always, even when the rest stays unused: re-read the user's standing rules before anything that cannot be undone; run the tests before saying done and say what you did not check; before any push or merge, fetch; if the base moved, integrate and re-test first.
+description: Use when work spans several sessions, agents or worktrees; when the user states a standing rule (never, always, don't, from now on); before merging, pushing, submitting, publishing or handing off results someone will act on; when a goal, metric, test, scorer or data split is about to change; when a helper reports done; when a number is corrected; when the same error repeats; when a long chat is slipping; at the start of a hackathon or short sprint. Not for single questions or one-off edits. Always, even when the rest stays unused: re-read the user's standing rules before anything that cannot be undone; run the tests before saying done and say what you did not check; before any push or merge, fetch; if the base moved, integrate and re-test first.
 ---
 
 # anti-sabotage
