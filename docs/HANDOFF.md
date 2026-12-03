@@ -57,3 +57,4 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
   held-out 09-12 author (Fable), multi-session runner, long tasks L1-L3 author (Fable). Then: apply re-review fixes,
   package + rename, lock skill + PREREG, pilot 3 arms, full run (01-12 + L1-L3), graphs, README.
 - 2026-12-03 — Claude: overnight Dec 3: v0.3 reviewed twice and fixed to 0.3.1 on branch v0.3 (a66f53a, 324 tests pass); counted test still blocked on bench login. Morning report: docs/MORNING-2026-12-03.md.
+- 2026-12-03 — Claude: v0.3 @ 8dd4dcb (main merged in) pushed; cloud session requested to run the 0.3.1 counted test (results -> bench/results-v031/, status -> bench/CLOUD-RUN-STATUS.md on branch v0.3).
