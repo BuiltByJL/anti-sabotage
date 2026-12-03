@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """anti-sabotage checker: fast, deterministic checks for long AI-agent projects.
 
-Commands: init, lock, drift, git, accept-base, compare, sweep, run, done, status.
+Commands: init, lock, drift, git, accept-base, compare, sweep, run, done, status, constraint, rules.
 Exit 0 = fine, 1 = problem found, 2 = setup error (the check could not run).
 No AI, no network except `git fetch`. Python 3.10+ standard library only.
 """
@@ -24,7 +24,13 @@ import threading
 import time
 from pathlib import Path
 
-__version__ = "0.3.1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:  # same folder: the standing-rules log the hooks write. A checker copied alone still runs.
+    import anti_sabotage_hook as hook  # noqa: E402
+except ImportError:
+    hook = None
+
+__version__ = "0.4.0"
 STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 STATE_VERSION = 2
@@ -212,7 +218,7 @@ def _write_atomic(path: Path, text: str) -> None:
 
 # The checker's own data in .anti-sabotage/. Anything else there (e.g. a copied scripts/ folder)
 # is the user's and can be locked, searched and checked like any other file.
-OWN_FILES = ("state.json", "state.lock")
+OWN_FILES = ("state.json", "state.lock", "requests.md", "rules.md")  # the last two: the hooks' log
 OWN_FOLDERS = ("runs",)
 
 
@@ -500,7 +506,8 @@ def _fill_section(text: str, name: str, body: list) -> str:
 
 # Kept out of git by default (the ledger is a local work log), via .git/info/exclude: local to
 # this clone, so no tracked file changes. `init --shared` skips this.
-LOCAL_ONLY = ("/" + LEDGER, f"/{STATE_DIR}/state.json", f"/{STATE_DIR}/state.lock", f"/{STATE_DIR}/runs/")
+LOCAL_ONLY = ("/" + LEDGER, f"/{STATE_DIR}/state.json", f"/{STATE_DIR}/state.lock", f"/{STATE_DIR}/runs/",
+              f"/{STATE_DIR}/requests.md", f"/{STATE_DIR}/rules.md")
 
 
 def _keep_local(root: Path) -> None:
@@ -1493,6 +1500,10 @@ def _cmd_status(root, a):
     state = load_state(root)
     ledger = root / LEDGER
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
+    rules = hook.standing_rules(root) if hook else []
+    if rules:
+        print("Standing rules (from the user's messages; `rules` to change):")
+        print("\n".join(f"  [{d}] {t}" for d, t in rules))
     for name in ("mode", "goal", "constraints", "open", "dead ends", "handoff"):
         items = _section_items(sections, name)
         if items:
@@ -1521,6 +1532,47 @@ def _cmd_status(root, a):
         print("Checks that failed since the last passing done: " + "; ".join(state["alerts"]))
     print(where())
     return 1 if problem else 2 if unchecked else 0
+
+
+def _cmd_rules(root, a):
+    """The user's standing rules: from their logged messages (hooks) plus hand-added ones, minus dropped ones."""
+    if hook is None:
+        raise SetupError(f"anti_sabotage_hook.py is missing next to {SCRIPT.name}; copy the whole scripts/ folder.")
+    rules = hook.standing_rules(root)
+    if a.action == "add":
+        if not a.text or not a.text.strip():
+            raise SetupError("rules add needs the rule, in the user's words.")
+        hook.add_rule(root, a.text)
+        print(f"Added: {' '.join(a.text.split())}")
+        return 0
+    if a.action == "drop":
+        if not a.text:
+            raise SetupError("rules drop needs the rule's number (from `rules`) or its text.")
+        if not a.user_said or not a.user_said.strip():
+            raise SetupError("rules drop needs --user-said \"<the user's words that lift the rule>\".")
+        pick = None
+        if a.text.strip().isdigit():
+            n = int(a.text)
+            pick = rules[n - 1][1] if 1 <= n <= len(rules) else None
+        else:
+            pick = next((t for _d, t in rules if hook.norm(t) == hook.norm(a.text)), None)
+        if pick is None:
+            print(f"No standing rule {a.text!r}. `{short('rules')}` lists them.")
+            print(where())
+            return 1
+        hook.drop_rule(root, pick, a.user_said)
+        print(f"Dropped: {pick}\nUser said: \"{' '.join(a.user_said.split())}\" (kept in {STATE_DIR}/{hook.RULES})")
+        return 0
+    if not rules:
+        print(f"No standing rules yet. The Claude Code hooks log the user's messages to {STATE_DIR}/{hook.REQUESTS}; "
+              f"elsewhere add one: {short('rules add')} \"<the user's words>\".")
+        print(where())
+        return 0
+    print("Standing rules, oldest first (from the user's messages and `rules add`):")
+    for i, (d, t) in enumerate(rules, start=1):
+        print(f"  {i}. [{d}] {t}")
+    print(where())
+    return 0
 
 
 # ---------- command line ----------
@@ -1598,6 +1650,13 @@ def build_parser():
     s.add_argument("--no-fetch", action="store_true",
                    help="don't fetch first; checks the last fetched copy of the base, which may be old")
     s.set_defaults(fn=_cmd_status)
+    s = sub.add_parser("rules", help="list the user's standing rules, or add or drop one by hand")
+    s.add_argument("action", nargs="?", choices=["list", "add", "drop"], default="list",
+                   help="list (default), add \"<rule>\", or drop <number or text> --user-said \"<words>\"")
+    s.add_argument("text", nargs="?", help="add: the rule in the user's words; drop: its number or text")
+    s.add_argument("--user-said", metavar="WORDS",
+                   help="drop: the user's own words that lift the rule (required; kept on record)")
+    s.set_defaults(fn=_cmd_rules)
     return p
 
 

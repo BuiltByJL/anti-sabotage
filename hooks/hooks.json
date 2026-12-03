@@ -1,0 +1,27 @@
+{
+  "description": "anti-sabotage: log each user message to .anti-sabotage/requests.md and show the user's standing rules at session start. Never blocks: always exits 0. Format: https://code.claude.com/docs/en/plugins-reference#hooks",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/anti-sabotage/scripts/anti_sabotage_hook.py\" capture",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/anti-sabotage/scripts/anti_sabotage_hook.py\" session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

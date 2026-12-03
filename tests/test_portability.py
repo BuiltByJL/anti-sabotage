@@ -10,12 +10,14 @@ import pytest
 import anti_sabotage as sl
 from conftest import SCRIPT, git, run_script
 
-COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done", "status", "constraint"]
+COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done", "status", "constraint", "rules"]
 
 
 def _calls(name):
-    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
+    nodes = []
+    for script in (SCRIPT, SCRIPT.parent / "anti_sabotage_hook.py"):
+        nodes += list(ast.walk(ast.parse(script.read_text(encoding="utf-8"))))
+    for node in nodes:
         if isinstance(node, ast.Call):
             f = node.func
             fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
@@ -79,7 +81,7 @@ def test_output_survives_a_console_that_cannot_print_the_text(repo):
 def test_version():
     r = run_script("--version")
     assert r.returncode == 0
-    assert r.stdout.strip() == "anti-sabotage 0.3.1"
+    assert r.stdout.strip() == "anti-sabotage 0.4.0"
 
 
 def test_help_lists_every_command_with_a_description():
