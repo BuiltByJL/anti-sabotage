@@ -16,6 +16,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 STATE_VERSION = 2
@@ -44,10 +45,17 @@ LEDGER_FALLBACK = """# LEDGER
 (one or two sentences: the result, for whom)
 
 ## Constraints
-(the user's limits, in their exact words)
+(the user's limits, copied in their exact words, one per line, with where they said it: what not to change, scope,
+tools, style, deadlines. e.g. - "don't touch the public API" (first message). Write "none given" if there are none.)
 
 ## Done when
 - [ ] (a check anyone can run, with the command)
+
+## Mode
+default   <!-- or: sprint, deadline -->
+
+## Budget and stop rule
+(tokens or hours, the number of helpers, and when to stop and report; e.g. "2 failed tries at one step = stop")
 
 ## Claims
 date | claim | evidence (command + result, or file:line) | checked by | commit
@@ -56,6 +64,9 @@ date | claim | evidence (command + result, or file:line) | checked by | commit
 date | tried | why it failed | retry only if
 
 ## Open (not done or not checked)
+
+## Handoff
+(10 lines max: goal, where it stands, last verified commit, next step, open items, dead ends to read first)
 """
 
 
@@ -77,6 +88,21 @@ def cmd(rest: str) -> str:
     """The exact command line to run this checker, for hints."""
     python = "python" if os.name == "nt" else "python3"
     return f"{python} {_shown(SCRIPT)} {rest}".rstrip()
+
+
+def short(rest: str) -> str:
+    """A hint's short form, for messages that name more than one command; see where()."""
+    return f"check {rest}"
+
+
+def where() -> str:
+    """The one line that spells out what `check` stands for."""
+    return f"(check = {cmd('')})"
+
+
+def _esc(name: str) -> str:
+    """A file name on one report line: a line break in the name would split the line."""
+    return name.replace("\r", "\\r").replace("\n", "\\n")
 
 
 def find_root(start: Path) -> Path:
@@ -155,12 +181,28 @@ def _read_keep_newlines(path: Path) -> str:
         return f.read()
 
 
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def _write_atomic(path: Path, text: str) -> None:
-    """Write to a temp file, then swap it in: a reader never sees half a file."""
+    """Write to a temp file, then swap it in: a reader never sees half a file.
+
+    A symlink is written through (its target changes, the link stays); the file keeps its mode.
+    """
+    path = Path(os.path.realpath(path))
+    try:
+        mode = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        mode = 0o666 & ~_umask()
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(text)
+        with contextlib.suppress(OSError):
+            os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -168,9 +210,22 @@ def _write_atomic(path: Path, text: str) -> None:
         raise
 
 
+# The checker's own data in .anti-sabotage/. Anything else there (e.g. a copied scripts/ folder)
+# is the user's and can be locked, searched and checked like any other file.
+OWN_FILES = ("state.json", "state.lock")
+OWN_FOLDERS = ("runs",)
+
+
 def _own_data(rel: str) -> bool:
     """git's files and the checker's state change on their own; never lock or search them."""
-    return rel.split("/", 1)[0] in (".git", STATE_DIR)
+    parts = rel.split("/")
+    if ".git" in parts:
+        return True
+    if parts[0] != STATE_DIR or len(parts) < 2:
+        return False
+    name = parts[1]
+    # Also the short-lived state.json.*.tmp and state.lock.*.stale files made while writing.
+    return name in OWN_FOLDERS or any(name == f or name.startswith(f + ".") for f in OWN_FILES)
 
 
 # ---------- state ----------
@@ -214,6 +269,61 @@ def _save_state(root: Path, state: dict) -> None:
     _write_atomic(root / STATE_DIR / STATE_FILE, json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
+def _pid_alive(pid: int) -> bool:
+    """Is a process with this id running? When in doubt, yes (a live lock is never broken)."""
+    if pid <= 0:
+        return True
+    if os.name == "nt":  # os.kill(pid, 0) would end the process on Windows
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: it exists
+        code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return not ok or code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # e.g. another user's process
+    return True
+
+
+def _lock_pid(lockfile: Path):
+    """The holder's pid written in the lock file, or None if it is empty or unreadable."""
+    try:
+        text = lockfile.read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+    return int(text) if text.isdigit() else None
+
+
+def _break_stale_lock(lockfile: Path) -> bool:
+    """Remove a lock left by a dead process or one older than 60 s. True if it was removed."""
+    pid = _lock_pid(lockfile)
+    try:
+        stale = (pid is not None and not _pid_alive(pid)) or time.time() - lockfile.stat().st_mtime > 60
+    except FileNotFoundError:
+        return True  # released meanwhile: try again
+    if not stale:
+        return False
+    # Move it aside first, then check it is still the stale one: two waiters must not both break it.
+    aside = lockfile.with_name(f"state.lock.{os.getpid()}.{threading.get_ident()}.stale")
+    try:
+        os.replace(lockfile, aside)
+    except FileNotFoundError:
+        return True
+    if _lock_pid(aside) != pid:  # a new holder took the lock meanwhile: put it back
+        with contextlib.suppress(OSError):
+            os.link(aside, lockfile)
+    with contextlib.suppress(OSError):
+        os.unlink(aside)
+    return True
+
+
 @contextlib.contextmanager
 def _state_lock(root: Path):
     """One writer at a time, so parallel runs don't lose each other's changes."""
@@ -224,13 +334,15 @@ def _state_lock(root: Path):
     deadline = time.monotonic() + 30
     while True:
         try:
-            os.close(os.open(lockfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            fd = os.open(lockfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                os.write(fd, str(os.getpid()).encode("ascii"))
+            finally:
+                os.close(fd)
             break
         except FileExistsError:
-            with contextlib.suppress(FileNotFoundError):
-                if time.time() - lockfile.stat().st_mtime > 60:  # left behind by a killed run
-                    lockfile.unlink()
-                    continue
+            if _break_stale_lock(lockfile):
+                continue
             if time.monotonic() > deadline:
                 raise SetupError(f"{lockfile} is held by another run. If no other anti-sabotage "
                                  "command is running, delete it.")
@@ -299,7 +411,16 @@ def _append_claim(root: Path, line: str) -> None:
 
 # ---------- init, lock, drift ----------
 
+def _inside_git_dir(path: Path) -> bool:
+    if ".git" in Path(path).resolve().parts:
+        return True
+    r = subprocess.run(["git", "rev-parse", "--is-inside-git-dir"], cwd=path, capture_output=True, **TEXT)
+    return r.returncode == 0 and r.stdout.strip() == "true"
+
+
 def init(root: Path, base) -> dict:
+    if _inside_git_dir(root):
+        raise SetupError(f"{root} is inside git's own .git folder. Run init from the project folder.")
     if (root / STATE_DIR / STATE_FILE).exists():
         raise SetupError(f"Already set up ({STATE_DIR}/{STATE_FILE} exists). Lock files with: "
                          f"{cmd('lock <files>')}")
@@ -333,21 +454,34 @@ def _project_path(root: Path, path: Path, typed: str) -> str:
     return rel
 
 
+CACHE_DIRS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+
+def _cache(rel: str) -> bool:
+    """Files tools rewrite on every run (Python bytecode, test and linter caches): never drift."""
+    parts = rel.split("/")
+    return rel.endswith(".pyc") or any(p in CACHE_DIRS for p in parts[:-1])
+
+
 def _folder_files(root: Path, rel: str) -> list:
-    """Files in a folder as git sees them (tracked or new, not ignored); every file outside git."""
-    r = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard", "--", rel], cwd=root,
-                       capture_output=True, **TEXT)
+    """Every file in a folder: tracked, new and git-ignored (data splits and results often are).
+
+    Skips .git/, the checker's own data and tool caches (__pycache__ and the like).
+    """
+    # No --exclude-standard: -o then lists ignored files too.
+    r = subprocess.run(["git", "ls-files", "-z", "-co", "--", rel], cwd=root, capture_output=True, **TEXT)
     if r.returncode == 0:
         names = [n for n in r.stdout.split("\0") if n]
     else:
         names = [q.relative_to(root).as_posix() for q in (root / rel).rglob("*")]
-    return sorted(n for n in set(names) if not _own_data(n) and (root / n).is_file())
+    return sorted(n for n in set(names)
+                  if not _own_data(n) and not _cache(n) and (root / n).is_file())
 
 
 def lock(root: Path, paths, cwd=None) -> dict:
     """Record fingerprints. Paths are read from `cwd` (the CLI passes the user's folder)."""
     cwd = Path(cwd or root)
-    report = {"locked": 0, "unlocked": [], "total": 0}
+    report = {"locked": 0, "unlocked": [], "empty": [], "total": 0}
     with _state_lock(root):
         state = load_state(root)
         locked, folders = state["locked"], state["folders"]
@@ -358,6 +492,10 @@ def lock(root: Path, paths, cwd=None) -> dict:
                 files = _folder_files(root, rel)
                 for gone in set(folders.get(rel, [])) - set(files):
                     locked.pop(gone, None)
+                if not files:  # nothing to protect: don't record it, so it is not mistaken for a lock
+                    folders.pop(rel, None)
+                    report["empty"].append(rel)
+                    continue
                 folders[rel] = files
                 for f in files:
                     locked[f] = _fingerprint(root, f)
@@ -396,7 +534,7 @@ def drift(root: Path) -> list:
 
 
 def _nothing_locked(state: dict) -> bool:
-    return not state["locked"] and not state["folders"]
+    return not state["locked"] and not any(state["folders"].values())
 
 
 def _cmd_init(root, a):
@@ -409,13 +547,16 @@ def _cmd_init(root, a):
 def _cmd_lock(root, a):
     rep = lock(root, a.paths, cwd=Path.cwd())
     for rel in rep["unlocked"]:
-        print(f"Unlocked {rel}: it no longer exists.")
+        print(f"Unlocked {_esc(rel)}: it no longer exists.")
     print(f"Locked {rep['locked']} file(s) now; {rep['total']} locked in total.")
-    return 0
+    for rel in rep["empty"]:
+        print(f"NOT LOCKED: {_esc(rel)} has no files, so nothing in it was locked. Lock the files "
+              "that must not change once they exist.")
+    return 1 if rep["empty"] else 0
 
 
 def _drift_lines(root: Path) -> list:
-    return [f"{c['what']}: {c['path']}" for c in drift(root)]
+    return [f"{c['what']}: {_esc(c['path'])}" for c in drift(root)]
 
 
 def _cmd_drift(root, a):
@@ -428,9 +569,11 @@ def _cmd_drift(root, a):
         print("No drift: every locked file is unchanged.")
         return 0
     print("\n".join(lines))
-    check = cmd('compare --cmd "<your check>" --old <commit> --new HEAD')
-    print("A locked file changed. If you meant it: log what, why and who approved in LEDGER.md; check the "
-          f"old against the new with {check}; then re-lock with {cmd('lock <file or folder>')}")
+    check = short('compare --cmd "<your check>" --old <commit> --new HEAD')
+    print("A locked file changed, or a locked folder gained or lost a file. If you meant it: log what, why "
+          f"and who approved in LEDGER.md; check the old against the new with {check}; then re-lock with "
+          f"{short('lock <file or folder>')}")
+    print(where())
     return 1
 
 
@@ -450,12 +593,22 @@ def _changed_files(root: Path, a: str, b: str) -> set:
     return {name for name in out.split("\0") if name}
 
 
-def _uncommitted(path: Path) -> list:
+def _uncommitted(path: Path, ignore_ledger: bool = False) -> list:
+    """Changed or new files not committed (the checker's own data never counts).
+
+    ignore_ledger: LEDGER.md is a log that `run` writes to; it is not part of what a check tests.
+    """
     # -z: no quoting of unusual names. -uall: files, not folders. --no-renames: old and new names.
     r = subprocess.run(["git", "status", "--porcelain", "-z", "-uall", "--no-renames"], cwd=path,
                        capture_output=True, **TEXT)
     entries = r.stdout.split("\0") if r.returncode == 0 else []
-    return [e[3:] for e in entries if len(e) > 3 and not _own_data(e[3:])]
+    return [e[3:] for e in entries if len(e) > 3 and not _own_data(e[3:])
+            and not (ignore_ledger and e[3:] == LEDGER)]
+
+
+def _is_ancestor(root: Path, a: str, b: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=root,
+                          capture_output=True).returncode == 0
 
 
 def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) -> dict:
@@ -488,10 +641,16 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
             p = Path(line[len("worktree "):]).resolve()
             if p != here and p.exists() and _uncommitted(p):
                 dirty.append(str(p))
+    moved = recorded is not None and recorded != current
+    if moved and not has_origin:
+        # No remote: the base is a local branch, so my own commits move it. That is fine when the
+        # recorded commit is behind the base (the base only went forward)
+        # And HEAD must hold the current base, or someone else committed to it.
+        moved = not (_is_ancestor(root, recorded, current) and _is_ancestor(root, current, "HEAD"))
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
         "refreshed": fetch and has_origin, "has_origin": has_origin,
-        "moved": recorded is not None and recorded != current,
+        "moved": moved,
         "overlap": sorted(mine & theirs), "dirty_worktrees": dirty,
     }
 
@@ -501,7 +660,7 @@ def _git_lines(st: dict):
     lines = []
     if not st["has_origin"]:
         lines.append(f"NOTE: no remote named origin, so the base is the local branch {st['base']}; "
-                     "it was not refreshed.")
+                     "the race check is local-only (it sees this machine's commits, not anyone else's).")
     elif not st["refreshed"]:
         lines.append("NOTE: --no-fetch: the base was not refreshed from the remote; this checks the last "
                      "fetched copy, which may be out of date.")
@@ -510,12 +669,16 @@ def _git_lines(st: dict):
         lines += [f"MOVED: {st['ref']} is now {st['current'][:9]}, was {old} when recorded.",
                   f"  See what changed: git log --oneline {old}..{st['ref']}   and   git diff {old} {st['ref']}",
                   f"  After reading it, record the new base: {cmd('accept-base')}"]
+    elif st["recorded"] and st["recorded"] != st["current"]:
+        lines.append(f"{st['ref']} went forward to {st['current'][:9]} (was {st['recorded'][:9]}); "
+                     "that commit is also in HEAD, so it is not counted as moved.")
     elif st["recorded"]:
         lines.append(f"{st['ref']} has not moved since it was recorded.")
     else:
         lines.append(f"{st['ref']} is at {st['current'][:9]} (nothing recorded to compare with).")
     if st["overlap"]:
-        lines.append("OVERLAP: these files changed both here and on the base: " + ", ".join(st["overlap"]))
+        lines.append("OVERLAP: these files changed both here and on the base: "
+                     + ", ".join(_esc(f) for f in st["overlap"]))
     lines += [f"NOTE: another copy of this repo has unsaved changes: {p}" for p in st["dirty_worktrees"]]
     return lines, bool(st["moved"] or st["overlap"])
 
@@ -553,8 +716,15 @@ def _cmd_accept_base(root, a):
 
 # ---------- compare ----------
 
-# Test timings ("in 0.12s", "(0.00s)", "Time: 1.2 s", go's "\t0.01s") differ on every run.
-_TIMING = re.compile(r"(\bin |Time:\s*|\(|\t)\d+(?:\.\d+)?\s?m?s\b|\(\d+:\d\d:\d\d\)")
+# Test runners print how long they took, which differs on every run. Timings are dropped only on
+# those runners' summary lines; on any other line a time is a result ("done in 48s" vs "in 0.05s").
+_RUNNER_SUMMARY = re.compile(
+    r"\b\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed|deselected|warnings?)\b.* in [\d.]+s\b"  # pytest
+    r"|\bno tests ran in [\d.]+s\b"                     # pytest, nothing collected
+    r"|^Ran \d+ tests? in [\d.]+s\b"                    # unittest
+    r"|^Time:\s+[\d.]+\s?m?s\b"                         # jest
+    r"|^(?:ok|FAIL)\s+\S+\t[\d.]+s\b")                   # go test
+_TIMING = re.compile(r"(\bin |Time:\s*|\t)\d+(?:\.\d+)?\s?m?s\b|\(\d+:\d\d:\d\d\)")
 NOT_FOUND = (127, 9009)  # "command not found" from sh and from cmd.exe
 
 
@@ -562,7 +732,9 @@ def _normalize(output: str, worktree: Path) -> str:
     variants = {str(worktree), str(worktree.resolve()), worktree.as_posix(), worktree.resolve().as_posix()}
     for v in sorted(variants, key=len, reverse=True):  # /private/var/x before /var/x
         output = output.replace(v, "<worktree>")
-    return _TIMING.sub(lambda m: (m.group(1) or "") + "<time>", output)
+    return "".join(_TIMING.sub(lambda m: (m.group(1) or "") + "<time>", line)
+                   if _RUNNER_SUMMARY.search(line) else line
+                   for line in output.splitlines(keepends=True))
 
 
 def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
@@ -590,25 +762,33 @@ def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
 
 
 def _cmd_compare(root, a):
-    dirty = _uncommitted(root)
+    dirty = _uncommitted(root, ignore_ledger=True)
     if dirty and not a.allow_dirty:
         more = f" and {len(dirty) - 10} more" if len(dirty) > 10 else ""
         raise SetupError(f"Uncommitted changes are in none of the compared versions: "
-                         f"{', '.join(dirty[:10])}{more}. Commit them (a WIP commit is fine) or pass --allow-dirty.")
+                         f"{', '.join(_esc(d) for d in dirty[:10])}{more}. Commit them (a WIP commit is fine) "
+                         "or pass --allow-dirty.")
     refs = [("old", a.old)] + ([("live", a.live)] if a.live else []) + [("new", a.new)]
     res = compare(root, a.cmd, refs, a.timeout)
     for r in res:
         print(f"{r['name']:>4} {r['commit'][:9]} exit={r['exit']}")
-    broken = [f"{r['name']} timed out after {a.timeout}s" if r["exit"] is None
-              else f"{r['name']} could not run the command (exit {r['exit']}: not found)"
-              for r in res if r["exit"] is None or r["exit"] in NOT_FOUND]
-    if broken:
-        raise SetupError("could not compare: " + "; ".join(broken) + ". Fix the command or --timeout "
+    def failure(r):
+        return "TIMED OUT" if r["exit"] is None else "NOT FOUND" if r["exit"] in NOT_FOUND else None
+
+    kinds = [failure(r) for r in res]
+    if kinds[0] and all(k == kinds[0] for k in kinds):  # every version failed the same way
+        why = f"timed out after {a.timeout}s" if kinds[0] == "TIMED OUT" else "could not run the command (not found)"
+        sys.stdout.flush()  # the exit= lines above come first, then the error
+        raise SetupError(f"could not compare: every version {why}. Fix the command or --timeout "
                          "(each version runs in a fresh checkout: no installed packages or build output).")
     differs = False
+    for r, kind in zip(res, kinds):
+        if kind:  # only some versions failed: that is a difference to read, not a setup error
+            differs = True
+            print(f"{kind}: {r['name']}")
     new = res[-1]
     for r in res[:-1]:
-        if r["exit"] != new["exit"]:
+        if r["exit"] != new["exit"] and not (failure(r) or failure(new)):
             differs = True
             print(f"EXIT CODE: {r['name']} {r['exit']}, new {new['exit']}")
         if r["output"] != new["output"]:
@@ -665,9 +845,9 @@ def sweep(root: Path, text: str, ignore_case: bool = False, include_ledger: bool
 def _cmd_sweep(root, a):
     hits, unread = sweep(root, a.text, a.ignore_case, a.include_ledger)
     for rel, i, line in hits:
-        print(f"{rel}:{i}: {line}")
+        print(f"{_esc(rel)}:{i}: {line}")
     for rel, why in unread:
-        print(f"NOT READ: {rel} ({why}). Search it by hand.")
+        print(f"NOT READ: {_esc(rel)} ({why}). Search it by hand.")
     if hits:
         print(f"{len(hits)} line(s) found. Fix each one, then sweep again until none are left.")
     elif unread:
@@ -679,8 +859,14 @@ def _cmd_sweep(root, a):
 
 # ---------- run ----------
 
+_NOT_RUN = ("skipped", "xfailed", "xpassed", "deselected")  # in a summary, but these did not run
+
+
 def count_tests(output: str):
-    """How many tests ran, from common runners' summary lines. None when no summary is found."""
+    """How many tests ran, from common runners' summary lines. None when no summary is found.
+
+    Skipped, xfailed, xpassed and deselected tests did not run. A summary where none ran is 0.
+    """
     cargo = re.findall(r"^test result: \w+\. (\d+) passed; (\d+) failed", output, re.M)
     if cargo:
         return sum(int(p) + int(f) for p, f in cargo)
@@ -690,22 +876,85 @@ def count_tests(output: str):
     vitest = re.findall(r"^\s*Tests\s+.*\((\d+)\)\s*$", output, re.M)
     if vitest:
         return int(vitest[-1])
-    pytest = [ln for ln in output.splitlines()
-              if re.search(r"\b(passed|failed|errors?|no tests ran)\b.* in [\d.]+s", ln)]
+    words = "passed|failed|errors?|no tests ran|" + "|".join(_NOT_RUN)
+    pytest = [ln for ln in output.splitlines() if re.search(rf"\b({words})\b.* in [\d.]+s", ln)]
     if pytest:
         return sum(int(n) for n in re.findall(r"(\d+) (?:passed|failed|errors?)\b", pytest[-1]))
-    unittest = re.findall(r"^Ran (\d+) tests?\b", output, re.M)
+    unittest = list(re.finditer(r"^Ran (\d+) tests?\b", output, re.M))
     if unittest:
-        return int(unittest[-1])
+        ran = int(unittest[-1].group(1))
+        # The status line after it: "OK (skipped=2)", "FAILED (failures=1, expected failures=1)".
+        status = re.search(r"^(?:OK|FAILED)\b.*$", output[unittest[-1].end():], re.M)
+        if status:
+            for what in ("skipped", "expected failures", "unexpected successes"):
+                m = re.search(rf"\b{what}=(\d+)", status.group(0))
+                ran -= int(m.group(1)) if m else 0
+        return max(ran, 0)
     go = [m for m in re.findall(r"^(?:ok|FAIL)\s+\S+(.*)$", output, re.M) if "[no tests to run]" not in m]
     return len(go) if go else None
 
 
-def run_command(root: Path, argv: list, label=None, cwd=None) -> int:
+_RUN_LOGS = f"{STATE_DIR}/runs/"
+
+
+def _set_run_claim(root: Path, label: str, line: str) -> None:
+    """Keep one claim line per label in LEDGER.md: replace this label's last line, or add one.
+
+    Every run's full output stays in .anti-sabotage/runs/, so nothing is lost.
+    """
+    p = root / LEDGER
+    if p.exists():
+        text = _read_keep_newlines(p)
+        lines = text.splitlines(keepends=True)
+        start = next((i for i, ln in enumerate(lines)
+                      if ln.startswith("## ") and ln[3:].split("(")[0].strip().lower() == "claims"), None)
+        if start is not None:
+            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+            for i in range(start + 1, end):
+                cols = [c.strip() for c in lines[i].split("|")]
+                if len(cols) >= 5 and cols[1].startswith(f"{label} exit=") and cols[2].startswith(_RUN_LOGS):
+                    nl = lines[i][len(lines[i].rstrip("\r\n")):]
+                    lines[i] = line + nl
+                    _write_atomic(p, "".join(lines))
+                    return
+    _append_claim(root, line)
+
+
+def _run_record(value):
+    """A label's stored record: {"tests": N, "command": "..."}. State v1/v2 kept just the number."""
+    if isinstance(value, dict):
+        return value
+    return {"tests": value, "command": None} if isinstance(value, int) else {"tests": None, "command": None}
+
+
+def _similar_best(runs: dict, argv: list):
+    """The largest count, and its label, among labels whose command starts with the same two words."""
+    head = argv[:2]
+    best = None
+    for other, value in runs.items():
+        rec = _run_record(value)
+        command = rec.get("command") or other
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            words = command.split()
+        if words[:2] == head and isinstance(rec.get("tests"), int):
+            if best is None or rec["tests"] > best[0]:
+                best = (rec["tests"], other)
+    return best
+
+
+def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None) -> int:
     if not argv:
         raise SetupError(f"Give the command after --, e.g. {cmd('run -- python3 -m pytest -q')}")
+    if len(argv) == 1 and " " in argv[0].strip() and shutil.which(argv[0]) is None:
+        raise SetupError(f"The command is one quoted string ({argv[0]!r}). Drop the quotes: "
+                         f"{cmd('run -- ' + argv[0].strip())}")
+    if accept_count is not None and accept_count < 0:
+        raise SetupError("--accept-count must be 0 or more.")
     load_state(root)  # set up first: the count is stored there
-    label = label or shlex.join(argv)
+    command = shlex.join(argv)
+    label = label or command
     exe = shutil.which(argv[0])  # also finds npm.cmd and the like on Windows
     if exe is None:
         code, out = 127, f"command not found: {argv[0]}\n"
@@ -716,8 +965,9 @@ def run_command(root: Path, argv: list, label=None, cwd=None) -> int:
     log = root / STATE_DIR / "runs" / f"{stamp}-{os.getpid()}-{re.sub(r'[^A-Za-z0-9._-]+', '_', label)[:40]}.log"
     log.parent.mkdir(exist_ok=True)
     log.write_text(out, encoding="utf-8")
+    log_rel = log.relative_to(root).as_posix()
     tests = count_tests(out)
-    problems = []
+    problems, notes = [], []
     if code != 0:
         problems.append(f"the command failed (exit {code})")
     if not out.strip():
@@ -725,41 +975,77 @@ def run_command(root: Path, argv: list, label=None, cwd=None) -> int:
     if tests == 0:
         problems.append("0 tests ran")
     commit = git(root, "rev-parse", "--short", "HEAD", check=False) or "no-commit"
+    if _uncommitted(root, ignore_ledger=True):
+        commit += "+dirty"  # the tested code is not all in that commit
+    today = datetime.date.today().isoformat()
+    shown_label = _esc(label.replace("|", "/"))
+    dropped = accepted = None
     with _state_lock(root):
         state = load_state(root)
-        last = state["runs"].get(label)
-        dropped = tests is not None and last is not None and tests < last
-        if dropped:
-            problems.append(f"the test count dropped from {last} to {tests}")
-        if tests is not None and code == 0 and tests > 0 and out.strip():
-            state["runs"][label] = tests  # a drop is reported once, and logged, then it is the new count
+        runs = state["runs"]
+        is_new = label not in runs
+        rec = _run_record(runs.get(label))
+        best = rec.get("tests")
+        if tests is None and best is not None:
+            problems.append(f"could not count tests; was {best}")
+        elif tests is not None and best is not None and tests < best:
+            if accept_count is not None and accept_count == tests:
+                accepted = best
+            else:
+                dropped = best
+                problems.append(f"the test count dropped from {best} to {tests}"
+                                + (f" (--accept-count {accept_count} does not match)"
+                                   if accept_count is not None else ""))
+        if is_new and tests is not None:
+            similar = _similar_best(runs, argv)
+            if similar and tests < similar[0]:
+                notes.append(f"WARNING: this new label counted {tests} test(s), but {similar[1]!r} counted "
+                             f"{similar[0]}. If tests were left out on purpose (a filter, a narrower path), "
+                             "say so in LEDGER.md.")
+        if tests is not None and tests > 0:
+            # Keep the highest count: a drop fails every run until it is accepted.
+            new_best = tests if accepted is not None else max(best or 0, tests)
+            runs[label] = {"tests": new_best, "command": command}
+            _save_state(root, state)
+        elif label in runs and not isinstance(runs[label], dict):
+            runs[label] = {"tests": best, "command": command}
             _save_state(root, state)
         shown = "?" if tests is None else tests
-        _append_claim(root, f"{datetime.date.today().isoformat()} | {label.replace('|', '/')} exit={code} "
-                            f"tests={shown} | anti-sabotage run | self (not independent) | {commit}")
+        if accepted is not None:
+            _append_claim(root, f"{today} | {shown_label} test count lowered from {accepted} to {tests} "
+                                f"(run --accept-count) | {log_rel} | self (not independent) | {commit}")
+        _set_run_claim(root, shown_label, f"{today} | {shown_label} exit={code} tests={shown} | {log_rel} | "
+                                          f"self (not independent) | {commit}")
     print(f"Output saved: {_shown(log)}")
+    for note in notes:
+        print(note)
     if problems:
         print("RUN FAILED: " + "; ".join(problems) + ". Logged in LEDGER.md under ## Claims.")
-        if dropped:
-            print("If tests were removed on purpose, write why in LEDGER.md; the new count is now the one to beat.")
+        if dropped is not None:
+            print(f"The highest count ({dropped}) stays the one to beat. If tests were removed on purpose, write "
+                  f"why in LEDGER.md, then accept the new count: {cmd(f'run --accept-count {tests} -- <command>')}")
         return 1
+    if accepted is not None:
+        print(f"Accepted the drop from {accepted} to {tests} tests; logged in LEDGER.md under ## Claims.")
     print(f"Run OK: exit 0, tests={shown}. Logged in LEDGER.md under ## Claims (self-checked, not independent).")
     return 0
 
 
 def _cmd_run(root, a):
     argv = a.command[1:] if a.command[:1] == ["--"] else a.command
-    return run_command(root, argv, a.label, cwd=Path.cwd())
+    return run_command(root, argv, a.label, cwd=Path.cwd(), accept_count=a.accept_count)
 
 
 # ---------- done ----------
 
 def _cmd_done(root, a):
     state = load_state(root)
-    failed = []
+    failed, unchecked = [], []
     print("1. Locked files")
     if _nothing_locked(state):
-        print("   nothing is locked (skipped)")
+        print(f"   nothing is locked, so nothing was checked. Lock the goal, tests and scorer: "
+              f"{cmd('lock <files or folders>')}")
+        failed.append("nothing is locked")
     else:
         lines = _drift_lines(root)
         print("\n".join(f"   {ln}" for ln in lines) if lines else "   unchanged")
@@ -770,9 +1056,10 @@ def _cmd_done(root, a):
         print("   no base recorded (skipped)")
     else:
         try:
-            lines, problem = _git_lines(git_state(root))
-        except SetupError as e:
-            lines, problem = [str(e)], True
+            lines, problem = _git_lines(git_state(root, fetch=not a.no_fetch))
+        except SetupError as e:  # could not check: not a pass, and not a found problem either
+            lines, problem = [str(e)], False
+            unchecked.append("the base could not be checked")
         print("\n".join(f"   {ln}" for ln in lines))
         if problem:
             failed.append("the base check failed")
@@ -795,10 +1082,10 @@ def _cmd_done(root, a):
     items = [ln.strip() for ln in sections.get("open", []) if ln.strip() and not ln.strip().startswith("<!--")]
     print("\n".join(f"   {i}" for i in items) if items else "   (none)")
     brief = _shown(TEMPLATES / "reviewer-brief.md")
-    if failed:
-        print("NOT DONE: " + "; ".join(failed) + ".")
+    if failed or unchecked:
+        print("NOT DONE: " + "; ".join(failed + unchecked) + ".")
         print(f"When these pass, a fresh reviewer is still required: {brief}")
-        return 1
+        return 1 if failed else 2  # 2: the only failures are checks that could not run
     print(f"All checks pass. Not finished yet: a fresh reviewer is still required. Give them {brief}")
     return 0
 
@@ -844,11 +1131,17 @@ def build_parser():
                    help="search LEDGER.md too (skipped by default: it records old values on purpose)")
     s.set_defaults(fn=_cmd_sweep)
     s = sub.add_parser("run", help="run a check, count its tests, log the result in LEDGER.md")
-    s.add_argument("--label", help="name for this check; its test count is compared with the last run "
-                   "of the same label (default: the command)")
-    s.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command and its arguments")
+    s.add_argument("--label", help="name for this check; its test count must not fall below the highest "
+                   "count of the same label (default: the command)")
+    s.add_argument("--accept-count", type=int, metavar="N",
+                   help="accept a lower test count on purpose: the run passes only if it counts exactly N, "
+                   "N becomes the count to beat, and the drop is logged under ## Claims")
+    s.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command and its arguments, "
+                   "unquoted (run -- npm test, not run -- \"npm test\")")
     s.set_defaults(fn=_cmd_run)
     s = sub.add_parser("done", help="the gate: drift, git, Done-when boxes and Open items in one check")
+    s.add_argument("--no-fetch", action="store_true",
+                   help="don't fetch first; checks the last fetched copy of the base, which may be old")
     s.set_defaults(fn=_cmd_done)
     return p
 
@@ -875,6 +1168,7 @@ def main(argv=None) -> int:
         root = find_root(Path.cwd())
         return a.fn(root, a)
     except SetupError as e:
+        sys.stdout.flush()  # what was printed so far reads before the error
         print(f"anti-sabotage: {e}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

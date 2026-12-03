@@ -15,9 +15,24 @@ def test_sweep_finds_every_copy(repo):
 
 def test_sweep_skips_binary_and_state(repo):
     (repo / "blob.bin").write_bytes(b"\x00\x01six windows")
-    (repo / ".anti-sabotage").mkdir()
-    (repo / ".anti-sabotage" / "x.txt").write_text("six windows\n")
+    (repo / ".anti-sabotage" / "runs").mkdir(parents=True)
+    (repo / ".anti-sabotage" / "runs" / "x.log").write_text("six windows\n")
+    (repo / ".anti-sabotage" / "state.json").write_text('{"x": "six windows"}\n')
     assert sl.sweep(repo, "six windows") == ([], [])
+
+
+def test_r12_sweep_searches_other_files_in_the_state_folder(repo):
+    (repo / ".anti-sabotage" / "scripts").mkdir(parents=True)
+    (repo / ".anti-sabotage" / "scripts" / "x.py").write_text("six windows\n")
+    hits, _ = sl.sweep(repo, "six windows")
+    assert [h[0] for h in hits] == [".anti-sabotage/scripts/x.py"]
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="file names with a line break")
+def test_r20_line_break_in_a_file_name_is_escaped(repo):
+    (repo / "a\nb.txt").write_text("six windows\n")
+    r = run_script("sweep", "six windows", cwd=repo)
+    assert "a\\nb.txt:1: six windows" in r.stdout, r.stdout
 
 
 def test_cli_exit_codes(repo, monkeypatch):

@@ -64,14 +64,42 @@ def test_moved_base_fails_done(tmp_path, repo_with_origin):
     assert "MOVED" in r.stdout
 
 
-def test_unreachable_remote_fails_done(tmp_path, repo_with_origin):
+def test_unreachable_remote_is_could_not_check(tmp_path, repo_with_origin):
     repo, origin = repo_with_origin
     (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
     sl.init(repo, base="main")
+    sl.lock(repo, ["goal.md"])
     origin.rename(tmp_path / "gone.git")
     r = run_script("done", cwd=repo)
-    assert r.returncode == 1
+    assert r.returncode == 2  # R10: the only failure is "could not check"
     assert "could not reach the remote" in r.stdout
+    assert "All checks pass" not in r.stdout
+
+
+def test_r10_done_takes_no_fetch(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
+    sl.init(repo, base="main")
+    sl.lock(repo, ["goal.md"])
+    origin.rename(tmp_path / "gone.git")
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_r10_could_not_check_plus_a_real_failure_is_1(tmp_path, repo_with_origin):
+    repo, origin = repo_with_origin
+    (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
+    sl.init(repo, base="main")
+    sl.lock(repo, ["goal.md"])
+    (repo / "goal.md").write_text("changed\n")
+    origin.rename(tmp_path / "gone.git")
+    assert run_script("done", cwd=repo).returncode == 1
+
+
+def test_r10_nothing_locked_fails_done(ready):
+    r = run_script("done", cwd=ready)
+    assert r.returncode == 1
+    assert "nothing is locked" in r.stdout.lower()
 
 
 def test_missing_ledger_fails_done(ready):

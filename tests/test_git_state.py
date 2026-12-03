@@ -158,3 +158,44 @@ def test_init_with_unknown_base_writes_nothing(repo):
     assert "mian" in r.stderr
     assert not (repo / "LEDGER.md").exists()
     assert not (repo / ".anti-sabotage").exists()
+
+
+# ---------- re-review fixes ----------
+
+def test_r9_own_commit_on_the_base_without_a_remote_is_not_moved(repo):
+    sl.init(repo, base="main")
+    (repo / "goal.md").write_text("my next step\n")
+    git(repo, "commit", "-qam", "my commit")
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "MOVED" not in r.stdout
+    assert "local" in r.stdout and "NOTE" in r.stdout
+
+
+def test_r9_rewritten_base_without_a_remote_is_moved(repo):
+    first = git(repo, "rev-parse", "HEAD")
+    (repo / "goal.md").write_text("a\n")
+    git(repo, "commit", "-qam", "a")
+    sl.init(repo, base="main")
+    git(repo, "reset", "-q", "--hard", first)
+    (repo / "goal.md").write_text("b\n")
+    git(repo, "commit", "-qam", "b")
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 1
+    assert "MOVED" in r.stdout
+
+
+def test_r9_someone_elses_commit_on_local_main_while_on_a_branch_is_moved(repo):
+    sl.init(repo, base="main")
+    git(repo, "checkout", "-qb", "feature")
+    (repo / "mine.md").write_text("mine\n")
+    git(repo, "add", "mine.md")
+    git(repo, "commit", "-qm", "mine")
+    git(repo, "checkout", "-q", "main")
+    (repo / "theirs.md").write_text("theirs\n")
+    git(repo, "add", "theirs.md")
+    git(repo, "commit", "-qm", "theirs")
+    git(repo, "checkout", "-q", "feature")
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "MOVED" in r.stdout

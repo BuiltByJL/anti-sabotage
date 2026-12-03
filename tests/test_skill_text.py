@@ -15,6 +15,26 @@ def test_skill_frontmatter_and_length():
     assert len(text.splitlines()) <= 200
 
 
+def test_skill_body_word_budget():
+    text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    body = text.split("\n---\n", 1)[1]
+    assert len(body.split()) <= 1600
+
+
+def test_agents_md_points_to_the_installed_guide_and_skips_repeat_setup():
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "The full guide is at `.anti-sabotage/SKILL.md`" in text
+    assert "skip it if `.anti-sabotage/scripts/` already exists" in text
+
+
+def test_ledger_template_has_no_hand_filled_locked_table():
+    text = (ROOT / "templates/LEDGER.md").read_text(encoding="utf-8")
+    assert "## Locked" not in text
+    for section in ["## Goal", "## Constraints", "## Done when", "## Mode", "## Budget",
+                    "## Claims", "## Dead ends", "## Open", "## Handoff"]:
+        assert section in text
+
+
 def test_agents_md_has_same_numbered_rules():
     def rules(f):
         return [l for l in (ROOT / f).read_text(encoding="utf-8").splitlines()

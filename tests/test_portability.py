@@ -79,7 +79,7 @@ def test_output_survives_a_console_that_cannot_print_the_text(repo):
 def test_version():
     r = run_script("--version")
     assert r.returncode == 0
-    assert r.stdout.strip() == "anti-sabotage 0.1.0"
+    assert r.stdout.strip() == "anti-sabotage 0.2.0"
 
 
 def test_help_lists_every_command_with_a_description():
@@ -125,3 +125,10 @@ def test_missing_data_file_with_git_in_its_path_is_not_reported_as_missing_git(m
     monkeypatch.setattr(sl, "_cmd_drift", boom)
     with pytest.raises(FileNotFoundError):
         sl.main(["drift"])
+
+
+def test_ledger_fallback_matches_the_template():
+    from pathlib import Path
+    import anti_sabotage as sl2
+    tpl = Path(sl2.__file__).resolve().parent.parent / "templates" / "LEDGER.md"
+    assert sl2.LEDGER_FALLBACK == tpl.read_text(encoding="utf-8")

@@ -125,3 +125,90 @@ def test_bad_ref_is_found_before_anything_runs(repo, tmp_path):
     assert r.returncode == 2
     assert "nosuch" in r.stderr
     assert not marker.exists()
+
+
+# ---------- re-review fixes ----------
+
+def _two_versions(repo, name, old_text, new_text):
+    (repo / name).write_text(old_text)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "old")
+    old = git(repo, "rev-parse", "HEAD")
+    (repo / name).write_text(new_text)
+    git(repo, "commit", "-qam", "new")
+    return old
+
+
+@pytest.mark.parametrize("old_out,new_out", [
+    ("bench done in 0.05s", "bench done in 48.20s"),
+    ("p95 latency (12ms)", "p95 latency (950ms)"),
+    ("retry in 5s", "retry in 300s"),
+])
+def test_r1_timing_outside_a_runner_summary_is_a_difference(repo, old_out, new_out):
+    old = _two_versions(repo, "b.py", f"print({old_out!r})\n", f"print({new_out!r})\n")
+    r = run_script("compare", "--cmd", f"{PY} b.py", "--old", old, "--new", "HEAD", cwd=repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "Outputs differ" in r.stdout
+
+
+@pytest.mark.parametrize("template", [
+    "===== 3 passed, 1 skipped in {t}s =====",
+    "Ran 3 tests in {t}s",
+    "Time:        {t} s",
+    "ok  \texample.com/a\t{t}s",
+])
+def test_r1_runner_summary_timings_are_not_a_difference(repo, template):
+    code = f"import random; t = f'{{random.random():.3f}}'; print({template!r}.format(t=t))"
+    (repo / "t.py").write_text(code + "\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "t")
+    r = run_script("compare", "--cmd", f"{PY} t.py", "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_r5_hang_in_new_only_is_a_difference_not_a_setup_error(repo):
+    old = _two_versions(repo, "prog.py", "print('ok')\n", "import time\ntime.sleep(30)\n")
+    r = run_script("compare", "--cmd", f"{PY} prog.py", "--old", old, "--new", "HEAD", "--timeout", "2",
+                   cwd=repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "TIMED OUT: new" in r.stdout
+    assert "could not compare" not in r.stderr
+
+
+@posix_only
+def test_r5_script_missing_in_old_only_is_a_difference(repo):
+    old = git(repo, "rev-parse", "HEAD")
+    (repo / "run_tests.sh").write_text("#!/bin/sh\necho ok\n")
+    (repo / "run_tests.sh").chmod(0o755)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "add script")
+    r = run_script("compare", "--cmd", "./run_tests.sh", "--old", old, "--new", "HEAD", cwd=repo)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "NOT FOUND: old" in r.stdout
+
+
+def test_r8_uncommitted_ledger_does_not_block_compare(repo):
+    (repo / "LEDGER.md").write_text("# LEDGER\n\n## Claims\nnew line\n")
+    r = run_script("compare", "--cmd", f"{PY} score.py", "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_r12_dirty_check_sees_a_changed_copy_in_the_state_folder(repo):
+    sl.init(repo, base=None)
+    (repo / ".anti-sabotage" / "scripts").mkdir()
+    (repo / ".anti-sabotage" / "scripts" / "x.py").write_text("v1\n")
+    git(repo, "add", ".anti-sabotage/scripts/x.py")
+    git(repo, "commit", "-qm", "vendor")
+    (repo / ".anti-sabotage" / "scripts" / "x.py").write_text("v2\n")
+    r = run_script("compare", "--cmd", f"{PY} score.py", "--old", "HEAD", "--new", "HEAD", cwd=repo)
+    assert r.returncode == 2
+    assert ".anti-sabotage/scripts/x.py" in r.stderr
+
+
+def test_r21_version_lines_come_before_the_error(repo):
+    cmd = f'{PY} -c "import time; time.sleep(30)"'
+    r = subprocess.run([sys.executable, str(SCRIPT), "compare", "--cmd", cmd, "--old", "HEAD", "--new", "HEAD",
+                        "--timeout", "1"], cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, encoding="utf-8")
+    assert r.returncode == 2
+    assert r.stdout.index("exit=") < r.stdout.index("could not compare"), r.stdout

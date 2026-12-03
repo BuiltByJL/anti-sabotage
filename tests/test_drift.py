@@ -186,3 +186,148 @@ def test_state_saved_with_a_byte_order_mark_still_reads(repo):
     p = repo / ".anti-sabotage/state.json"
     p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes())  # what Windows Notepad does
     assert run_script("lock", "goal.md", cwd=repo).returncode == 0
+
+
+# ---------- re-review fixes ----------
+
+def test_r2_folder_lock_includes_git_ignored_files(repo):
+    (repo / ".gitignore").write_text("data/\n")
+    (repo / "data").mkdir()
+    (repo / "data" / "test_split.csv").write_text("a,b\n1,2\n")
+    sl.init(repo, base=None)
+    r = run_script("lock", "data", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Locked 1 file(s)" in r.stdout
+    (repo / "data" / "test_split.csv").write_text("a,b\n1,3\n")
+    assert kinds(repo) == {"data/test_split.csv": "CHANGED"}
+
+
+def test_r2_locking_a_folder_with_no_files_fails(repo):
+    (repo / "data").mkdir()
+    sl.init(repo, base=None)
+    r = run_script("lock", "data", cwd=repo)
+    assert r.returncode == 1
+    assert "no files" in r.stdout.lower()
+    assert run_script("drift", cwd=repo).returncode == 1  # still "nothing is locked"
+
+
+def test_r14_ignored_new_file_in_a_locked_folder_is_added(repo):
+    (repo / "checks").mkdir()
+    (repo / "checks" / "test_a.py").write_text("def test_a(): pass\n")
+    sl.init(repo, base=None)
+    sl.lock(repo, ["checks"])
+    (repo / "checks" / "conftest.py").write_text("def pytest_collection_modifyitems(items): items.clear()\n")
+    with open(repo / ".git" / "info" / "exclude", "a") as f:
+        f.write("checks/conftest.py\n")
+    assert kinds(repo) == {"checks/conftest.py": "ADDED"}
+
+
+def test_r12_a_copied_checker_in_the_state_folder_can_be_locked(repo):
+    sl.init(repo, base=None)
+    vendored = repo / ".anti-sabotage" / "scripts"
+    vendored.mkdir()
+    (vendored / "anti_sabotage.py").write_text("print('checker')\n")
+    r = run_script("lock", ".anti-sabotage", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    locked = json.loads((repo / ".anti-sabotage/state.json").read_text())["locked"]
+    assert set(locked) == {".anti-sabotage/scripts/anti_sabotage.py"}
+    (vendored / "anti_sabotage.py").write_text("print('tampered')\n")
+    assert kinds(repo) == {".anti-sabotage/scripts/anti_sabotage.py": "CHANGED"}
+
+
+def test_r12_lock_dot_includes_the_copied_checker_but_not_the_state(repo):
+    sl.init(repo, base=None)
+    (repo / ".anti-sabotage" / "scripts").mkdir()
+    (repo / ".anti-sabotage" / "scripts" / "c.py").write_text("x\n")
+    (repo / ".anti-sabotage" / "runs").mkdir()
+    (repo / ".anti-sabotage" / "runs" / "r.log").write_text("x\n")
+    sl.lock(repo, ["."])
+    locked = json.loads((repo / ".anti-sabotage/state.json").read_text())["locked"]
+    assert ".anti-sabotage/scripts/c.py" in locked
+    assert not [k for k in locked if k.startswith((".anti-sabotage/runs", ".anti-sabotage/state"))]
+    (repo / ".anti-sabotage" / "runs" / "r2.log").write_text("y\n")  # the checker's own data grows
+    assert sl.drift(repo) == []
+
+
+def test_r19_drift_hint_fits_added_and_removed(repo):
+    (repo / "checks").mkdir()
+    (repo / "checks" / "test_a.py").write_text("x\n")
+    sl.init(repo, base=None)
+    sl.lock(repo, ["checks"])
+    (repo / "checks" / "conftest.py").write_text("y\n")
+    r = run_script("drift", cwd=repo)
+    assert r.returncode == 1
+    assert "gained or lost a file" in r.stdout
+
+
+def test_heavier3_drift_hint_names_the_full_path_at_most_once(repo):
+    sl.init(repo, base=None)
+    sl.lock(repo, ["goal.md"])
+    (repo / "goal.md").write_text("v2\n")
+    r = run_script("drift", cwd=repo)
+    assert r.returncode == 1
+    assert "check lock <file or folder>" in r.stdout
+    assert r.stdout.count("anti_sabotage.py") <= 1
+
+
+def test_r20_init_inside_dot_git_is_refused(repo):
+    r = run_script("init", cwd=repo / ".git")
+    assert r.returncode == 2
+    assert not (repo / ".git" / ".anti-sabotage").exists()
+    assert not (repo / ".git" / "LEDGER.md").exists()
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="file names with a line break")
+def test_r20_line_break_in_a_file_name_is_escaped_in_drift(repo):
+    (repo / "checks").mkdir()
+    (repo / "checks" / "a\nb.txt").write_text("x\n")
+    sl.init(repo, base=None)
+    sl.lock(repo, ["checks"])
+    (repo / "checks" / "a\nb.txt").write_text("y\n")
+    r = run_script("drift", cwd=repo)
+    assert "CHANGED: checks/a\\nb.txt\n" in r.stdout, r.stdout
+
+
+def test_r17_lock_left_by_a_dead_process_is_broken_at_once(repo):
+    import time
+    sl.init(repo, base=None)
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    (repo / ".anti-sabotage" / "state.lock").write_text(str(dead.pid))
+    start = time.monotonic()
+    r = run_script("lock", "goal.md", cwd=repo)
+    assert r.returncode == 0, r.stderr
+    assert time.monotonic() - start < 10
+
+
+def test_r17_the_lock_file_holds_the_holders_pid(repo):
+    import os
+    sl.init(repo, base=None)
+    with sl._state_lock(repo):
+        assert (repo / ".anti-sabotage" / "state.lock").read_text().strip() == str(os.getpid())
+
+
+def test_python_caches_in_a_locked_folder_are_not_drift(repo):
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_a.py").write_text("def test_a(): pass\n")
+    sl.init(repo, base=None)
+    sl.lock(repo, ["tests"])
+    for cache in ["__pycache__/test_a.cpython-312.pyc", ".pytest_cache/v/cache/nodeids",
+                  ".mypy_cache/x.json", ".ruff_cache/y"]:
+        p = repo / "tests" / cache
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("cache")
+    (repo / "tests" / "stray.pyc").write_text("cache")
+    r = run_script("drift", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_real_new_file_next_to_caches_is_still_added(repo):
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_a.py").write_text("def test_a(): pass\n")
+    sl.init(repo, base=None)
+    sl.lock(repo, ["tests"])
+    (repo / "tests" / "__pycache__").mkdir()
+    (repo / "tests" / "__pycache__" / "x.pyc").write_text("cache")
+    (repo / "tests" / "conftest.py").write_text("x = 1\n")
+    assert kinds(repo) == {"tests/conftest.py": "ADDED"}

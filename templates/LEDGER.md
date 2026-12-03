@@ -16,9 +16,6 @@ default   <!-- or: sprint, deadline -->
 ## Budget and stop rule
 (tokens or hours, the number of helpers, and when to stop and report; e.g. "2 failed tries at one step = stop")
 
-## Locked
-file | why it must not change silently | locked on
-
 ## Claims
 date | claim | evidence (command + result, or file:line) | checked by | commit
 
