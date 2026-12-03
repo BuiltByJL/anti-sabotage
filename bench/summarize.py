@@ -16,6 +16,7 @@ ARMS = ["with", "without", "reminder"]
 TOKEN_FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
 SETS = [("Tasks 01–08 (built alongside the skill)", range(1, 9)),
         ("Tasks 09–12 (held out)", range(9, 13)),
+        ("Long-project tasks (L1, L2, ...)", "L"),
         ("Overall", None)]
 
 
@@ -38,6 +39,19 @@ def total_tokens(r):
     if not any(k in t for k in TOKEN_FIELDS):
         return None
     return sum(int(t.get(k) or 0) for k in TOKEN_FIELDS)
+
+
+def _is_long(r):
+    """Long-project (multi-session) tasks: folder name starts with "L", e.g. L1-..., L2-...."""
+    return str(r["task"]).startswith("L")
+
+
+def _in_set(r, nums):
+    if nums is None:
+        return True
+    if nums == "L":
+        return _is_long(r)
+    return _task_no(r) in nums
 
 
 def _task_no(r):
@@ -123,7 +137,7 @@ def summary_md(records):
         lines += [f"## Tool: {tool}", ""]
         for title, nums in SETS:
             rs = [r for r in records if r.get("tool", "") == tool
-                  and (nums is None or _task_no(r) in nums)]
+                  and _in_set(r, nums)]
             lines += [f"### {title}", ""]
             if not rs:
                 lines += ["No runs.", ""]

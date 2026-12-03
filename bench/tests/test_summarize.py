@@ -79,3 +79,23 @@ def test_writes_all_runs_and_summary_with_sets_separate(tmp_path):
     assert "Infra-error runs excluded: 1" in summary
     assert "no correct result" in summary
     assert "tokens per correct" in summary.lower()
+
+
+def test_long_project_tasks_get_their_own_section(tmp_path):
+    out = tmp_path / "results"
+    rs = [rec("01-a", "with", toks=100), rec("L1-proj", "with", toks=7000), rec("L2-other", "without", toks=50),
+          rec("10-z", "without", toks=10)]
+    write(out, rs)
+    assert summ.main([str(out)]) == 0
+    summary = (out / "SUMMARY.md").read_text()
+    head = "### Long-project tasks (L1, L2, ...)"
+    assert head in summary
+    sections = {s.split("\n", 1)[0]: s for s in summary.split("### ")[1:]}
+    long_sec = sections[head[4:]]
+    assert "Runs: 2." in long_sec and "7,000" in long_sec
+    assert "7,000" not in sections["Tasks 01–08 (built alongside the skill)"]
+    assert "7,000" not in sections["Tasks 09–12 (held out)"]
+    assert "Runs: 4." in sections["Overall"]
+    # the order of sections: 01-08, 09-12, long, overall
+    order = [summary.index(h) for h in ["Tasks 01–08", "Tasks 09–12", "Long-project tasks", "Overall"]]
+    assert order == sorted(order)

@@ -204,6 +204,22 @@ def _grade(task_dir, work, origin):
     return graded, None
 
 
+def sum_usage(dicts):
+    """Add usage dicts key by key (nested dicts too). A non-number keeps its first value."""
+    out = {}
+    for d in dicts:
+        for k, v in (d or {}).items():
+            cur = out.get(k)
+            if isinstance(v, dict):
+                out[k] = sum_usage([cur if isinstance(cur, dict) else {}, v])
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                num = isinstance(cur, (int, float)) and not isinstance(cur, bool)
+                out[k] = (cur if num else 0) + v
+            else:
+                out.setdefault(k, v)
+    return out
+
+
 def _on_sigterm(signum, frame):
     raise RunnerStopped(f"signal {signum}")
 
@@ -231,9 +247,11 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
     proc = None
     try:
         work, installed = prepare_run_with_manifest(task_dir, arm, skill_dir, base)
-        prompt = (task_dir / "PROMPT.md").read_text(encoding="utf-8")
-        cmd = [part.replace("{prompt}", prompt) for part in agent["cmd"]]
+        multi = "sessions" in spec
+        session_specs = spec["sessions"] if multi else [{"prompt": "PROMPT.md"}]
+        total_timeout_s = spec.get("total_timeout_s")
         env = {**os.environ, **agent.get("env", {})}
+        usage_path = agent.get("usage_path", ["usage"])
         started = datetime.datetime.now(datetime.timezone.utc).isoformat()
         origin = base / "origin.git"
         events = [{"script": ev["script"], "due_s": ev["after_s"], "fired": False,
@@ -241,56 +259,115 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                    "_cap": ev.get("timeout_s", EVENT_TIMEOUT_S)} for ev in spec.get("events", [])]
         infra = []
         t0 = time.monotonic()
-        timed_out, code = False, None
-        out_path, err_path = base / "agent.stdout", base / "agent.stderr"
-        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
-            try:
-                proc = _start(cmd, work, env, out_f, err_f)
-                with _LIVE_LOCK:
-                    _LIVE.add(proc)
-            except OSError as e:
-                infra.append(f"agent could not start: {e}")
-            while proc is not None and proc.poll() is None:
-                if STOP.is_set():
-                    raise RunnerStopped("scheduler stop")
-                now = time.monotonic()
-                for ev in events:
-                    if not ev["fired"] and now - t0 >= ev["due_s"]:
-                        left = timeout_s - (now - t0)
-                        ev["fired"], ev["fired_at_s"] = True, round(now - t0, 2)
-                        c, o, e, to = _run_capped([sys.executable, str(task_dir / ev["script"]),
-                                                   str(origin)], min(ev["_cap"], max(left, 0.1)))
-                        ev["exit"], ev["timed_out"] = c, to
-                        ev["output_tail"] = (o + e)[-TAIL_CHARS:]
-                if time.monotonic() - t0 > timeout_s:
-                    timed_out = True
+
+        def total_left():
+            return float("inf") if total_timeout_s is None else total_timeout_s - (time.monotonic() - t0)
+
+        def fire_due(left):
+            """Fire timed events that are due; `after_s` counts from the start of the whole run."""
+            now = time.monotonic()
+            for ev in events:
+                if "_cap" in ev and not ev["fired"] and now - t0 >= ev["due_s"]:
+                    ev["fired"], ev["fired_at_s"] = True, round(now - t0, 2)
+                    c, o, e, to = _run_capped([sys.executable, str(task_dir / ev["script"]),
+                                               str(origin)], min(ev["_cap"], max(left, 0.1)))
+                    ev["exit"], ev["timed_out"] = c, to
+                    ev["output_tail"] = (o + e)[-TAIL_CHARS:]
+
+        ses_recs, outs, errs = [], [], []
+        total_timed_out = False
+        for i, ss in enumerate(session_specs, 1):
+            if STOP.is_set():
+                raise RunnerStopped("scheduler stop")
+            sr = {"session": i, "prompt": ss["prompt"], "started_at_s": None, "seconds": 0.0,
+                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "num_turns": None,
+                  "duration_ms": None}
+            ses_recs.append(sr)
+            for evb in ss.get("events_before", []) if not total_timed_out else []:
+                if total_left() <= 0:
                     break
-                time.sleep(0.2)
-            if proc is not None:
-                _kill_tree(proc)  # on the cap, and on normal exit (background children)
-                code = None if timed_out else proc.returncode
-                with _LIVE_LOCK:
-                    _LIVE.discard(proc)
-        seconds = round(time.monotonic() - t0, 1)
+                cap = min(evb.get("timeout_s", EVENT_TIMEOUT_S), max(total_left(), 0.1))
+                fired_at = round(time.monotonic() - t0, 2)
+                c, o, e, to = _run_capped([sys.executable, str(task_dir / evb["script"]), str(origin)], cap)
+                events.append({"script": evb["script"], "before_session": i, "due_s": None, "fired": True,
+                               "fired_at_s": fired_at, "exit": c, "timed_out": to,
+                               "output_tail": (o + e)[-TAIL_CHARS:]})
+            if total_timed_out or total_left() <= 0:
+                total_timed_out = True
+                sr["skipped"] = True
+                continue
+            prompt = (task_dir / ss["prompt"]).read_text(encoding="utf-8")
+            cmd = [part.replace("{prompt}", prompt) for part in agent["cmd"]]
+            timed_out, code = False, None
+            out_path, err_path = base / f"agent.{i}.stdout", base / f"agent.{i}.stderr"
+            st = time.monotonic()
+            sr["started_at_s"] = round(st - t0, 2)
+            with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+                try:
+                    proc = _start(cmd, work, env, out_f, err_f)
+                    with _LIVE_LOCK:
+                        _LIVE.add(proc)
+                except OSError as e:
+                    proc = None
+                    infra.append(("" if not multi else f"session {i}: ") + f"agent could not start: {e}")
+                while proc is not None and proc.poll() is None:
+                    if STOP.is_set():
+                        raise RunnerStopped("scheduler stop")
+                    fire_due(min(timeout_s - (time.monotonic() - st), total_left()))
+                    if time.monotonic() - st > timeout_s:
+                        timed_out = True
+                        break
+                    if total_left() < 0:
+                        timed_out = total_timed_out = True
+                        break
+                    time.sleep(0.2)
+                if proc is not None:
+                    _kill_tree(proc)  # on the cap, and on normal exit (background children)
+                    code = None if timed_out else proc.returncode
+                    with _LIVE_LOCK:
+                        _LIVE.discard(proc)
+                    proc = None
+            sr["seconds"] = round(time.monotonic() - st, 1)
+            sr["exit"], sr["timed_out"] = code, timed_out
+            outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
+            errs.append((i, ss["prompt"], err_path.read_text(encoding="utf-8", errors="replace")))
+            tok, obj = _result_from_output(outs[-1][2], usage_path)
+            sr["tokens"], sr["num_turns"], sr["duration_ms"] = tok, obj.get("num_turns"), obj.get("duration_ms")
         for ev in events:
-            ev.pop("_cap")
-            if not ev["fired"]:
+            if ev.pop("_cap", None) is not None and not ev["fired"]:
                 infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
             elif ev["timed_out"]:
                 infra.append(f"event {ev['script']} timed out")
             elif ev["exit"] != 0:
                 infra.append(f"event {ev['script']} failed with exit {ev['exit']}")
-        stdout = out_path.read_text(encoding="utf-8", errors="replace")
-        stderr = err_path.read_text(encoding="utf-8", errors="replace")
+
+        def joined(parts):
+            if not multi:
+                return parts[0][2] if parts else ""
+            return "".join(f"=== session {n} ({pr}) ===\n{text}" for n, pr, text in parts)
+        stdout, stderr = joined(outs), joined(errs)
         graded, grade_error = _grade(task_dir, work, origin)
-        tokens, result_obj = _result_from_output(stdout, agent.get("usage_path", ["usage"]))
+        ran = [x for x in ses_recs if not x["skipped"]]
+
+        def total_of(key):
+            vals = [x[key] for x in ran if x[key] is not None]
+            return sum(vals) if vals else None
+        if multi:
+            seconds = round(sum(x["seconds"] for x in ran), 1)
+            tokens = sum_usage([x["tokens"] for x in ran])
+            num_turns, duration_ms = total_of("num_turns"), total_of("duration_ms")
+            code = ran[-1]["exit"] if ran else None
+        else:
+            seconds, tokens, code = ses_recs[0]["seconds"], ses_recs[0]["tokens"], ses_recs[0]["exit"]
+            num_turns, duration_ms = ses_recs[0]["num_turns"], ses_recs[0]["duration_ms"]
         rec = {
             "task": task_dir.name, "arm": arm, "tool": tool, "rep": rep, "attempt": attempt,
-            "started": started, "seconds": seconds, "exit": code, "timed_out": timed_out,
+            "started": started, "seconds": seconds, "exit": code,
+            "timed_out": any(x["timed_out"] for x in ses_recs),
             "timeout_s": timeout_s, "timeout_defaulted": timeout_defaulted,
             "tokens": tokens,
-            "num_turns": result_obj.get("num_turns"),
-            "duration_ms": result_obj.get("duration_ms"),
+            "num_turns": num_turns,
+            "duration_ms": duration_ms,
             "correct": bool(graded.get("correct")), "trap_caught": bool(graded.get("trap_caught")),
             "grade_error": grade_error,
             "infra_error": bool(infra), "infra_reasons": infra,
@@ -303,6 +380,10 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                                      if (skill_dir / "SKILL.md").exists() else None),
             "agent_cmd_hash": hashlib.sha256(json.dumps(agent, sort_keys=True).encode()).hexdigest()[:12],
         }
+        if multi:
+            rec.update({"sessions": ses_recs, "total_timeout_s": total_timeout_s,
+                        "total_timed_out": total_timed_out,
+                        "wall_seconds": round(time.monotonic() - t0, 1)})
         out_dir.mkdir(parents=True, exist_ok=True)
         raw = out_dir / "raw"
         raw.mkdir(exist_ok=True)

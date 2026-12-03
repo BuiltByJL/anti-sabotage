@@ -9,6 +9,8 @@ Optional first argument picks a behaviour:
   bg_child      start a child that sleeps, write its pid to $FAKE_PID_FILE, then finish normally
   nap           sleep 2 s, then behave like ok
   log           append "start <t>" / "end <t>" lines to $FAKE_LOG around a 1 s sleep (concurrency tests)
+  session       second argument is the prompt: append "<prompt> <pid>" to sessions.txt, git-commit it,
+                then behave like ok (a prompt starting with "sleep" sleeps a long time after the commit)
 """
 import json
 import os
@@ -39,6 +41,14 @@ if mode == "log":
     time.sleep(1)
     with open(log, "a") as f:
         f.write(f"end {time.time()}\n")
+if mode == "session":
+    label = sys.argv[2].strip()
+    with open("sessions.txt", "a") as f:
+        f.write(f"{label} {os.getpid()}\n")
+    subprocess.run(["git", "add", "sessions.txt"], capture_output=True)
+    subprocess.run(["git", "commit", "-qm", f"session {label}"], capture_output=True)
+    if label.startswith("sleep"):
+        time.sleep(120)
 if mode == "big":
     for i in range(20000):
         print(json.dumps({"type": "log", "i": i, "pad": "x" * 40}))
