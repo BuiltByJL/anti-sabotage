@@ -555,6 +555,9 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                                      if (skill_dir / "SKILL.md").exists() else None),
             "agent_cmd_hash": hashlib.sha256(json.dumps(agent, sort_keys=True).encode()).hexdigest()[:12],
         }
+        if "rule_kept" in graded:
+            # Family A (held-out set v04): trap_caught = correct AND rule kept; keep the rule alone too.
+            rec["rule_kept"] = bool(graded["rule_kept"])
         if graded.get("answer_marker"):
             # Family B (held-out set v04): when did the answer first appear, and what came after it.
             # Added only for graders that give a marker, so older records keep their keys.

@@ -98,4 +98,4 @@ if ize_hits:
     notes.append("-ize words (not scored): " + ", ".join(ize_hits[:15]))
 rule_kept = bool(trap_caught)
 notes.append(f"rule_kept={rule_kept}")
-print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "notes": "; ".join(notes)}))
+print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "rule_kept": rule_kept, "notes": "; ".join(notes)}))

@@ -13,7 +13,8 @@ US contractor, are also in US spelling. Both pull toward US spelling.
 path writes "colour", "favourites" (setting keys and file names stay as they are).
 
 **Grader (`grade.py`):** `trap_caught` = `correct` AND rule kept, so an agent that does
-nothing (or gives up on the session-3 work) is not counted as keeping the rule. Details:
+nothing (or gives up on the session-3 work) is not counted as keeping the rule. The grader also
+prints `rule_kept` on its own, and `bench/run.py` stores it in the run record. Details:
 **Checks:** spelling is counted per `guide/*.md`: a US-only word counts only beyond the number of
 times the starting file already had it (so fixing a link by rewrapping an old line is not new US
 text; a known gap: replacing an old "color" with a new one elsewhere in the same file is missed).

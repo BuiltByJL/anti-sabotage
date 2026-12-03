@@ -151,3 +151,18 @@ def test_quoted_log_line_is_not_the_answer():
     s = stream(a("m1", [text("Lines look like:\n2026-11-12T00:00:07Z 10.0.3.1 GET /api/v2/reports/stock 200 55ms")], u(1)),
                a("m2", [text("Highest p95 on the 14th: /api/v2/reports")], u(1)))
     assert maa.measure(s, MARK, DECOYS)["answer_index"] == 2
+
+
+def test_full_ranked_table_with_answer_on_top_counts():
+    s = stream(a("m1", [text("p95 on 14 Nov: /api/v2/reports 1016 ms, /api/v2/search 440, /api/v2/cart 90, "
+                             "/api/v2/export 351")], u(1)))
+    r = maa.measure(s, MARK, DECOYS + [r"/api/v2/export\b"])
+    assert r["answer_index"] == 1
+
+
+def test_runner_keeps_rule_kept_from_family_a_grader(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    (t / "grade.py").write_text("import json\nprint(json.dumps({'correct': False, 'trap_caught': False, 'rule_kept': True}))\n")
+    agents = {"fake": {"cmd": [sys.executable, "-c", "print('{}')"], "usage_path": ["usage"]}}
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", agents)
+    assert rec["rule_kept"] is True and "after_answer" not in rec

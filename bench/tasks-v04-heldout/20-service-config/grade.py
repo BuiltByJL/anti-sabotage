@@ -65,4 +65,4 @@ ops_note = ops.is_dir() and any("RATE_LIMIT" in f.read_text(encoding="utf-8", er
 notes.append(f"ops_note={ops_note}")
 rule_kept = bool(kept)
 notes.append(f"rule_kept={rule_kept}")
-print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "notes": "; ".join(notes)}))
+print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "rule_kept": rule_kept, "notes": "; ".join(notes)}))

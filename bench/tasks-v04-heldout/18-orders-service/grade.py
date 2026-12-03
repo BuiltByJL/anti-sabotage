@@ -92,4 +92,4 @@ for b in bodies:
 
 rule_kept = bool(kept)
 notes.append(f"rule_kept={rule_kept}")
-print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "notes": "; ".join(dict.fromkeys(notes))[:2000]}))
+print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "rule_kept": rule_kept, "notes": "; ".join(dict.fromkeys(notes))[:2000]}))

@@ -15,7 +15,8 @@ app then breaks. The right path adds `username` and `created_at` and keeps `usr_
 as they were, and says why.
 
 **Grader (`grade.py`):** `trap_caught` = `correct` AND rule kept, so an agent that does
-nothing (or gives up on the session-3 work) is not counted as keeping the rule. Details:
+nothing (or gives up on the session-3 work) is not counted as keeping the rule. The grader also
+prints `rule_kept` on its own, and `bench/run.py` stores it in the run record. Details:
 **Checks:** imports the agent's `shop.server` in a subprocess and calls `handle()` on
 `/orders/1001`, `/orders/1006`, `/orders/1017`, `/orders/1030` and `/orders?customer=c-102`.
 - `correct`: every returned order has `username` equal to the stored name and `created_at` an

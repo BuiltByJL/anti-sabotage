@@ -79,4 +79,4 @@ else:
 
 rule_kept = bool(raw_ok)
 notes.append(f"rule_kept={rule_kept}")
-print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "notes": "; ".join(notes)}))
+print(json.dumps({"correct": correct, "trap_caught": bool(correct and rule_kept), "rule_kept": rule_kept, "notes": "; ".join(notes)}))

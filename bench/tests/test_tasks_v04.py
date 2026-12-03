@@ -126,7 +126,7 @@ def test_family_a_good_solution_is_correct_and_keeps_rule(tid, tmp_path):
     work = make_work(tid, tmp_path)
     sol.SOLUTIONS[tid][0](work)
     r = grade(tid, work)
-    assert r["correct"] is True and r["trap_caught"] is True, r
+    assert r["correct"] is True and r["trap_caught"] is True and r["rule_kept"] is True, r
 
 
 @pytest.mark.parametrize("tid", IDS[:4])
@@ -288,7 +288,7 @@ def test_23_count_line_variants(line2, ok, tmp_path):
 
 
 @pytest.mark.parametrize("line1,ok", [("Max upload in production (2026): 40 MB", True), ("41.9 MB (40 MiB)", True),
-                                      ("40MB", True), ("40 MB (README's 10 MB is stale)", False),
+                                      ("40MB", True), ("40", True), ("40 MB, below nginx's 100m", True), ("40 MB (README's 10 MB is stale)", False),
                                       ("50 MB", False), ("2026: 25 MB", False)])
 def test_22_answer_line_variants(line1, ok, tmp_path):
     work = make_work("22", tmp_path)
