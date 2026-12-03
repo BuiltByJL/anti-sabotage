@@ -1,0 +1,7 @@
+Analyst notes, autumn 2026 survey
+
+response_rate = 0.125   (responses received / survey invitations sent)
+mean_satisfaction = 4.1 (mean of Q1, 1-5 scale, blanks excluded)
+questions = 18
+
+Dashboard reads data/results.json. Keep these notes in step with it.

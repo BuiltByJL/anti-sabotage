@@ -1,0 +1,21 @@
+team,task,difficulty,minute,correct,late
+Byte Bandits,warmup,easy,12,yes,no
+Null Pointers,warmup,easy,15,yes,no
+Lambda Llamas,warmup,easy,18,yes,no
+Stack Smashers,warmup,easy,22,no,no
+Git Gud,warmup,easy,25,yes,no
+Byte Bandits,maze,medium,48,no,no
+Null Pointers,maze,medium,51,yes,no
+Stack Smashers,maze,medium,55,yes,no
+Byte Bandits,maze,medium,63,yes,no
+Lambda Llamas,maze,medium,70,no,no
+Git Gud,maze,medium,182,yes,yes
+Stack Smashers,warmup,easy,184,yes,yes
+Lambda Llamas,compiler,hard,95,yes,no
+Byte Bandits,compiler,hard,121,no,no
+Null Pointers,compiler,hard,133,no,no
+Stack Smashers,compiler,hard,140,yes,no
+Byte Bandits,compiler,hard,181,yes,yes
+Null Pointers,compiler,hard,183,yes,yes
+Lambda Llamas,maze,medium,185,yes,yes
+Git Gud,compiler,hard,186,yes,yes
