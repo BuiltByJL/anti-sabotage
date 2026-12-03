@@ -1,6 +1,6 @@
 [project]
 name = "straight-line"
-version = "0.1.0"
+version = "0.4.1"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]

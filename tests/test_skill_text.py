@@ -73,8 +73,9 @@ def test_skill_body_word_budget():
 
 
 def test_agents_md_points_to_the_installed_guide_and_skips_repeat_setup():
-    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "skip it if `.anti-sabotage/scripts/` already exists" in text
+    text = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+    # v0.4.1: setup is one `check init` (it refuses a second run); the files are copied at install, not at setup.
+    assert "skip it if `.anti-sabotage/state.json` already exists" in text
     assert "`.anti-sabotage/references/on-demand.md`" in text
 
 
@@ -248,3 +249,101 @@ def test_no_claims_of_proven_savings_or_test_results():
     for f in TEXT_FILES:
         found = claim_phrases(_read(f))
         assert not found, f"{f} contains {found}"
+
+
+# ---------- v0.4.1 text and metadata ----------
+
+def _flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+def test_core_md_runs_the_tests_through_the_checker():
+    # The SessionStart hook replaces {check} with the exact command that runs the checker.
+    flat = _flat(CORE_MD)
+    assert "{check} run -- <test command>" in flat
+    assert "counts the tests" in flat
+    assert "exit 2 means could not check, never a pass" in flat
+
+
+RUN_GIT_NO_SETUP = "`check run` and `check git` work in any folder with no setup"
+
+
+def test_always_on_text_says_run_and_git_need_no_setup():
+    for f in ("SKILL.md", "AGENTS.md"):
+        assert RUN_GIT_NO_SETUP in " ".join(_read(f).split()), f
+
+
+def test_agents_md_setup_is_check_init_not_the_copy():
+    # check run and check rules add are always on, so the scripts must be there before setup: copied at install.
+    text = " ".join(_read("AGENTS.md").split())
+    assert "`check` = `python3 .anti-sabotage/scripts/anti_sabotage.py`" in text
+    assert "copied there at install" in text
+    setup = text.split("**Setup:**", 1)[1]
+    assert "check init" in setup and "Copy the skill folder" not in setup, setup
+
+
+def test_rule_pattern_limit_is_said_once_in_the_skill():
+    body = " ".join(_read("SKILL.md").split("\n---\n", 1)[1].split())
+    assert body.count("English") == 1
+    sentence = body.split("English", 1)[1].split(".", 1)[0]
+    assert "miss" in sentence, sentence
+    assert 'check rules add "' in body
+
+
+def _description(path: Path, plugin=False) -> str:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data["plugins"][0]["description"] if plugin else data["description"]
+
+
+def test_codex_plugin_description_does_not_claim_hooks():
+    desc = _description(ROOT / ".codex-plugin/plugin.json")
+    assert "hook" not in desc.lower(), desc
+    assert "AGENTS.md" in desc, desc  # in Codex the agent reads and records the rules itself
+
+
+def test_claude_plugin_descriptions_do_not_overclaim():
+    for desc in (_description(ROOT / ".claude-plugin/plugin.json"),
+                 _description(ROOT / ".claude-plugin/marketplace.json", plugin=True)):
+        low = desc.lower()
+        assert "show the rules" not in low and "keeps the user's standing rules" not in low, desc
+        assert "look like rules" in low, desc  # the hook shows rule-like sentences; it can miss some
+
+
+INSTALL = ROOT / "docs" / "INSTALL.md"
+
+
+def _install_sections() -> dict:
+    parts = INSTALL.read_text(encoding="utf-8").split("\n## ")[1:]
+    return {p.split("\n", 1)[0]: " ".join(p.split()) for p in parts}
+
+
+def test_install_says_capture_is_manual_outside_claude_code():
+    assert "automatic only in Claude Code" in _flat(INSTALL)
+    sections = _install_sections()
+    outside = [h for h in sections if any(w in h for w in ("Codex", "Cursor", "Plain copy", "npx skills"))]
+    assert len(outside) >= 3, list(sections)
+    for h in outside:
+        assert "capture is manual" in sections[h], h
+
+
+def test_install_plain_copy_matches_agents_md():
+    text = _flat(INSTALL)
+    assert ".anti-sabotage/SKILL.md" not in text  # AGENTS.md no longer points there
+    plain = next(v for h, v in _install_sections().items() if "Plain copy" in h)
+    assert "`python3 .anti-sabotage/scripts/anti_sabotage.py`" in plain  # the same command AGENTS.md uses
+    assert "at install" in plain and "check init" in plain, plain
+
+
+def test_pyproject_version_equals_the_plugin_version():
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    m = re.search(r'^version = "([^"]+)"', text, re.MULTILINE)
+    assert m, "no version in pyproject.toml"
+    for f in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+        assert json.loads((ROOT / f).read_text(encoding="utf-8"))["version"] == m.group(1), f
+
+
+def test_references_say_an_unreadable_test_count_is_could_not_check():
+    for f in ("references/on-demand.md", "references/when-to-check.md"):
+        text = " ".join(_read(f).split())
+        assert "gave no readable count" not in text, f  # v0.4.1: no readable count is exit 2, not exit 1
+        assert "even at exit 0" in text, f  # a failed test in the output fails even when the command exits 0

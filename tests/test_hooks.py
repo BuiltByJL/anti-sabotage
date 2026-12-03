@@ -17,13 +17,15 @@ HOOKS_JSON = ROOT / "hooks" / "hooks.json"
 @pytest.fixture(autouse=True, scope="module")
 def _hook_without_core(tmp_path_factory):
     """v0.4.1: session start prints the skill's core.md first. These tests check the rules block, so they run a
-    copy of the hook with no core.md next to it (the core itself is tested in test_v041_hook.py)."""
+    copy of the hook with an empty core.md next to it (the core itself is tested in test_v041_hook.py; a missing
+    core.md is said in one line since v0.4.1 round 3, tested in test_v041_round3_hook.py)."""
     global HOOK
     import shutil
     real = HOOK
     scripts = tmp_path_factory.mktemp("skill_nocore") / "scripts"
     scripts.mkdir()
     HOOK = Path(shutil.copy(real, scripts / real.name))
+    (scripts.parent / "core.md").write_text("", encoding="utf-8")
     yield
     HOOK = real
 
@@ -120,7 +122,9 @@ def test_bad_input_exits_0_and_says_what_was_not_saved(tmp_path):
         assert (r.returncode, r.stdout) == (0, shown), (mode, r)
         assert r.stderr.startswith("anti-sabotage:") and len(r.stderr.splitlines()) == 1, (mode, r)
     r = hook("session-start", tmp_path, None, raw="this is not json{")  # the project comes from the environment
-    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    # v0.4.1 round 3: the unread input is said, with the folder whose rules are shown
+    assert (r.returncode, r.stderr) == (0, "")
+    assert r.stdout == f"anti-sabotage: hook input could not be read (not valid JSON); rules shown for {tmp_path}\n"
 
 
 def test_unwritable_project_does_not_fail_the_session(tmp_path):

@@ -27,6 +27,21 @@ mistakes; that needs the counted test.
   cannot read the rules, instead of printing nothing.
 - `git` with fetch: when the local repository cannot be read (a corrupt index, say), the message says so and shows
   git's error line, instead of "could not reach the remote".
+- `run`: a test command whose output has no readable test count is "could not check" (exit 2), not a pass. For a
+  command that is not a test command, `run --no-count -- <command>` passes on exit 0 and prints UNVERIFIED.
+- `run` and `done`: when the output reports a failed test but the exit code was 0 (`| tee`, `|| true`), the run is
+  reported as failed. Only runner summary lines count (pytest, unittest, jest, vitest, go, cargo, mocha, TAP).
+- `run`, `done` and `compare` start a command the same way. A pipe runs under bash with `pipefail`; with no bash it
+  is "could not check" (exit 2), not a guess.
+- `git` and `done`: when another copy of the repo cannot be read, the result is "could not check" (exit 2) and
+  never "No race found" or a pass; `status` says the same.
+- `done` names "could not check" apart from a failure, and a problem found stays exit 1 when something else could
+  not be checked. Done-when commands run from the project root (the header says so) and need no test count.
+
+### Works with no setup
+- `check run` and `check git` now work in any folder with no `check init`. `run` runs and reports and saves
+  nothing; `git` compares the branch with its upstream (or `--base`) as it is now, and says if the upstream has
+  commits this branch lacks. No upstream and no `--base` is "could not check". `run --accept-count` needs setup.
 
 ### Prompt-log privacy (Claude Code hooks)
 - `.anti-sabotage/requests.md` is added to `.git/info/exclude` before anything is written; if that fails, or the
@@ -38,6 +53,11 @@ mistakes; that needs the counted test.
   without the hook file says it could not add them.
 - Very long messages keep their head and tail with a marker; hook input is read with a size limit and a message
   over it is not saved and says so.
+- Git is asked, not guessed: when git cannot confirm the log is kept out of git (a bad `GIT_DIR`, a linked worktree
+  whose admin folder moved), nothing is written and a warning is shown. A folder with no git anywhere is still
+  written. The checker's `init` refuses a git folder git cannot read.
+- Session start says when its own input could not be read, when the core file is missing or unreadable, and when
+  the checker file is missing. `{check}` in the core is replaced with the checker's exact path, quoted.
 
 ### Rule picker (what session start shows)
 - Better at telling a rule from a statement of fact or tool output: quoted text, error blocks and wrapped lines
@@ -46,6 +66,11 @@ mistakes; that needs the counted test.
 - Log entries are numbered (`#<n>`), so session start can read only the end of a big log and still order hand
   changes (`rules add` / `drop`). Logs from 0.4.0 still read.
 - The picker can miss a rule. SKILL.md says to run `check rules` and add any missing rule with `check rules add`.
+- It now also shows rules with no always/never/must: "Please keep answers short", "Tabs, not spaces", "No emojis
+  in UI copy", "Ask me before deleting anything", "We follow PEP 8", "Every function gets a docstring".
+- A sentence that only reports, complains, reassures or guesses ("it must have been the cache") is not shown; a
+  sentence that holds both a rule and a report is shown.
+- The picker reads English only. SKILL.md and the picker's docstring say so; `rules add` keeps a rule in any language.
 
 ### Startup cost
 - Session start and `check status` read only the last 256 KB of the log and say so when older messages were not

@@ -1,7 +1,7 @@
 {
   "name": "anti-sabotage",
   "version": "0.4.1",
-  "description": "Keeps the user's standing rules across sessions (hooks log each message and show the rules at session start), plus free scripted checks used on demand before a merge, push, submit or publish.",
+  "description": "In Claude Code, hooks log the user's messages to .anti-sabotage/requests.md and, at session start, show a tiny core plus recent sentences that look like rules (English pattern, capped; it can miss a rule, so add one with check rules add). Free scripted checks: check run counts the tests (exit 2 means could not check), check git fetches before a push; more checks on demand before a merge, push, submit or publish.",
   "author": {
     "name": "Jayden Ling"
   },

@@ -10,18 +10,19 @@ intent.
 
 ## Core (always on)
 
-1. **Keep the standing rules.** They hold until the user changes them. Re-read them before anything that cannot be undone (push, merge, delete, publish); breaking one needs the user's yes.
+1. **Keep the standing rules.** Re-read them before anything that cannot be undone (push, merge, delete, publish); breaking one needs the user's yes.
 2. **Run the tests before saying done.** Then say what you did not check. Zero tests also exit 0: use `check run -- <test command>`.
-3. **Stop when answered.** Once the question in the brief is answered and checked, stop and report. More work needs a one-line reason: "my answer would change if X".
+3. **Stop when answered.** Once the brief's question is answered and checked, stop and report. More work needs a reason: "my answer would change if X".
 
 Before any push or merge, fetch (`check git`); if the base moved, integrate and re-test first.
+`check run` and `check git` work in any folder with no setup.
 
 ## Where the standing rules come from
 
-In Claude Code, the plugin's hooks save the user's messages to `.anti-sabotage/requests.md` and show recent
-sentences that look like rules at session start (capped). `check rules` lists them all; the pattern can miss a
-rule, so if one the user gave is not listed, `check rules add "<their words>"`. In Codex or Cursor nothing is
-captured automatically: run `check rules` yourself, and record each new rule with `check rules add`.
+In Claude Code, the hooks save the user's messages to `.anti-sabotage/requests.md` and show recent
+sentences that look like rules at session start (capped). `check rules` lists them all. The pattern reads English
+only and can miss a rule: if one the user gave is not listed, `check rules add "<their words>"`. In Codex or Cursor
+nothing is captured: run `check rules` yourself and add each new rule the same way.
 A user lifts a rule: `check rules drop <number> --user-said "<their words>"`.
 
 ## The checker
@@ -31,6 +32,6 @@ Exit 0 fine, 1 a problem (handle it first), 2 could not check: never a pass. Unc
 
 ## On demand only
 
-Small jobs run no setup. Read `references/on-demand.md` (locks, drift, git race check, old/live/new compare, the
-`done` gate, the reviewer) only before a merge, a push to a shared branch, a submit or a publish, or when the
-user asks.
+Small jobs run no setup. Read `references/on-demand.md` (setup with `check init`, locks, drift, compare,
+the `done` gate, the reviewer) only before a merge, a shared-branch push, a submit or a publish, or when the user
+asks.

@@ -33,8 +33,8 @@ setup error; never a pass.
 | `constraint "<words>"` | Appends a user limit. |
 | `rules`, `rules add "<words>"`, `rules drop <n> --user-said "<words>"` | The user's standing rules (in Claude Code, from the hooks' message log) plus hand-added ones; add or drop one by hand. |
 | `status` | Session start: Mode, Goal, Constraints, Open, Dead ends, Handoff, drift, base. |
-| `run [--label NAME] -- <command...>` | Exit 1 if it failed, printed nothing, ran 0 tests, or fewer than the label's highest count (an intended cut: `--accept-count N`). Logs one claim line per label. |
-| `git [--no-fetch]` | Fetches; reports MOVED (someone else changed the base) or OVERLAP. |
+| `run [--label NAME] -- <command...>` | Works with no setup. Exit 1 if it failed, its output reports a failed test (even at exit 0), it printed nothing, ran 0 tests, or fewer than the label's highest count (an intended cut: `--accept-count N`). Exit 2 if no test count can be read: could not check. Logs one claim line per label. |
+| `git [--no-fetch]` | Works with no setup. Fetches; reports MOVED (someone else changed the base) or OVERLAP. |
 | `accept-base` | Re-records the base after you read and integrated its changes. |
 | `done [--final] [--no-fetch]` | The gate: drift, fetch and base, the `init --run` tests; runs each Done-when box's `command` and ticks it from the result. Says whether a reviewer is needed. |
 | `lock <paths>`, `drift` | Lock more later; list locked files ADDED, REMOVED or CHANGED. |

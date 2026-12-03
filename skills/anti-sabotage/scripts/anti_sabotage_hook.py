@@ -10,8 +10,13 @@
                                        nothing when the message is saved.
   anti_sabotage_hook.py session-start  SessionStart: print the skill's tiny core (core.md next to scripts/),
                                        then the sentences of past messages that state a standing rule, dated,
-                                       newest last. The whole block stays within about 400 tokens. If the
-                                       saved rules cannot be read, prints one line saying so.
+                                       newest last. The whole block stays within about 400 tokens. {check} in
+                                       the core becomes the command that runs anti_sabotage.py. One line is
+                                       printed for each thing that could not be done: core.md missing or
+                                       unreadable, the checker missing, hook input that could not be read (the
+                                       rules shown are then those of the fallback folder, named), saved rules
+                                       that could not be read. The rule picker reads English only; a rule in
+                                       another language is kept with the checker's `rules add`.
 
 Hook contract (https://code.claude.com/docs/en/hooks, checked 2026-12-03): the hook gets one JSON object on
 stdin (common fields session_id, cwd, hook_event_name; UserPromptSubmit adds `prompt`, SessionStart adds
@@ -33,6 +38,7 @@ import json
 import math
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -49,6 +55,7 @@ REQUESTS = "requests.md"
 RULES = "rules.md"
 LOCAL_ONLY = (f"/{STATE_DIR}/{REQUESTS}", f"/{STATE_DIR}/{RULES}")
 CORE = Path(__file__).resolve().parents[1] / "core.md"  # the skill's tiny core, printed first at session start
+CHECKER = Path(__file__).resolve().parent / "anti_sabotage.py"  # {check} in the core becomes the command for this
 MAX_LINES = 25            # rule lines printed at session start
 MAX_TOKENS = 400          # the whole session-start block, core included (estimate: see est_tokens)
 CORE_MAX_TOKENS = 200     # a core file larger than this is cut (with a marker), so rules still fit
@@ -109,7 +116,16 @@ def project_dir(payload: dict) -> Path:
 
 
 def _inside_a_git_folder(root: Path) -> bool:
-    return any((p / ".git").exists() for p in (root, *root.parents))
+    root = Path(root).absolute()
+    return any(os.path.lexists(p / ".git") for p in (root, *root.parents))
+
+
+def _unconfirmed(r, what: str) -> str:
+    """Why git could not confirm that `what` is kept out of git (r: a _git_run result)."""
+    if r is None:
+        return f"git was not found, so it could not check that {what} is kept out of git"
+    first = (r[2].strip().splitlines() or ["error"])[0]
+    return f"a .git is here but git could not check that {what} is kept out of git ({first})"
 
 
 # ---------- safe paths: never through a link, never outside the project ----------
@@ -253,6 +269,8 @@ def add_to_git_exclude(root: Path, wanted, comment: str) -> bool:
     Raises Unsafe if the lock is held too long, OSError if the file cannot be written."""
     r = _git_run(root, "rev-parse", "--git-path", "info/exclude")
     if r is None or r[0] != 0 or not r[1].strip():
+        if _inside_a_git_folder(root):  # a .git is here, but git could not name its exclude file
+            raise Unsafe(_unconfirmed(r, "the exclude file"))
         return False
     folder = _state_folder(root, create=True)
     with _lock(folder):
@@ -266,15 +284,15 @@ def _ensure_git_ignores(root: Path, name: str) -> None:
     Call with the state folder locked: the exclude file is read and appended under the same lock."""
     rel = f"{STATE_DIR}/{name}"
     r = _git_run(root, "rev-parse", "--show-prefix", "--git-path", "info/exclude")
-    if r is None:
-        if _inside_a_git_folder(root):
-            raise Unsafe(f"git was not found, so it could not check that {rel} is kept out of git")
-        return
+    if r is None or r[0] != 0:
+        # Nothing to keep out of only when no .git (folder or file) is here or above: git can also say "not a
+        # git repository" inside a checkout (a bad GIT_DIR, a linked worktree whose admin folder moved).
+        if r is not None and "not a git repository" in r[2].lower() and not _inside_a_git_folder(root):
+            return
+        if r is None and not _inside_a_git_folder(root):
+            return
+        raise Unsafe(_unconfirmed(r, rel))
     code, out, err = r
-    if code != 0:
-        if "not a git repository" in err.lower():
-            return  # nothing to keep out of
-        raise Unsafe(f"git could not check {rel} ({(err.strip().splitlines() or ['error'])[0]})")
     lines = out.split("\n")
     if len(lines) < 2 or not lines[1].strip():
         raise Unsafe(f"git gave no exclude file path, so it could not check {rel}")
@@ -560,16 +578,184 @@ def _looks_finite(w: str) -> bool:
     return w in _FINITE or bool(re.fullmatch(r"[a-z]{2,}[^su\W]s", w)) or bool(re.fullmatch(r"[a-z]{3,}ed", w))
 
 
+# ---------- word classes for telling a standing rule from a report, a complaint, reassurance or a guess ----------
+# English only (the whole picker is): a rule in another language is kept with `rules add`.
+
+_PAST_IRREGULAR = set("""was were had did said told got went saw made gave took came knew thought found wrote broke ran
+left sent meant heard felt lost kept brought bought caught taught fought sought built began spoke stole forgot
+became chose drove ate fell flew froze grew hid held hurt let paid rode rose sang sat slept stood struck swore threw
+understood woke wore won been done gone seen given taken written spoken broken forgotten chosen driven eaten fallen
+""".split())
+_ED_NOT_PAST = {"need", "feed", "seed", "speed", "proceed", "exceed", "succeed", "embed", "shed", "bed", "red",
+                "indeed", "breed", "bleed", "heed", "weed", "deed", "reed", "greed", "shred", "led"}
+_PRESENT_PERFECT = {"have", "has", "had", "i've", "we've", "you've", "they've", "i'd", "we'd", "you'd"}
+# Verbs that make "Don't ..." reassurance, not a rule ("Don't worry about it").
+_REASSURE = {"worry", "panic", "stress", "fret", "sweat", "apologize", "apologise", "feel"}
+# A thing that happens to someone ("we always get this error"): an event verb with a trouble noun after it.
+_EXPERIENCE = {"get", "gets", "getting", "see", "sees", "hit", "hits", "have", "has", "encounter", "encounters",
+               "face", "faces", "receive", "receives", "notice", "notices", "run", "runs", "end", "ends", "keep"}
+_TROUBLE = re.compile(r"(?:error|warning|bug|crash|problem|issue|failure|fail|exception|timeout|time-out|conflict|"
+                      r"trouble|glitch|outage|segfault|panic|regression|flake|hang|freeze|leak|stall)(?:e?s)?$")
+# A slip someone has (a complaint about a person, not a rule): "I always forget", "You never finish".
+_LAPSE = {"forget", "forgets", "lose", "loses", "miss", "misses", "mess", "messes", "mix", "mixes", "confuse",
+          "struggle", "struggles", "skip", "skips", "finish", "finishes", "listen", "listens", "read", "reads",
+          "check", "checks", "test", "tests", "ask", "asks", "answer", "answers", "do", "does", "get", "gets",
+          "remember", "remembers", "understand", "understands", "complete", "completes", "stop", "stops",
+          "wonder", "wonders"}
+# Words that turn a statement into a standing condition ("before you push", "after merging", "unless asked").
+_CONDITION = re.compile(r"\b(?:before|after|when|whenever|unless|until|while|without|once|if|each time|every time)\s+"
+                        r"(?:\w+ing\b|(?:you|we|i)\b(?!\s*(?:are|'re|am|'m|have|'ve|get|got)?\s*(?:done|finished|"
+                        r"ready|back|happy|free|sure|through)\b)|anyone\b|anything\b|someone\b|asked\b|needed\b|"
+                        r"possible\b|told\b|in doubt\b)", re.IGNORECASE)
+_SCOPE = re.compile(r"\b(?:all|every|each|any|per|throughout|everywhere|entire|whole|only|anything|everything|"
+                    r"anywhere|anyone|everyone|whatever|wherever|by default|in general|on (?:save|commit|push|merge|"
+                    r"deploy|release|startup|every \w+)|"
+                    r"generally|usually|normally|consistently|in (?:the )?future|next time|as standard|"
+                    r"as a default|across the board)\b", re.IGNORECASE)
+_DEICTIC = {"this", "that", "these", "those", "it", "them", "here", "above", "below", "attached", "yesterday",
+            "today", "now"}
+_DETERMINER = {"the", "a", "an", "this", "that", "these", "those", "my", "your", "our", "their", "his", "her", "its",
+               "it", "them", "me", "us", "him", "some", "one", "to", "of", "is", "are", "was", "were", "be", "and",
+               "or", "in", "on", "at", "for", "with", "from", "by", "up", "out", "it's", "what", "which", "how", "why"}
+_PREPOSITION = {"in", "on", "at", "for", "with", "without", "to", "as", "by", "from", "after", "before", "under",
+                "over", "into", "using", "via", "per", "across", "throughout", "like", "when", "unless", "next",
+                "beside", "alongside", "near", "inside", "outside", "within", "off", "through", "about", "against",
+                "between", "behind", "around", "toward", "towards", "beneath", "onto", "upon", "among"}
+_ONE_OFF = {"today", "yesterday", "tonight", "tomorrow", "morning", "afternoon", "earlier", "again", "anymore",
+            "still"}
+_STATE = {"fine", "ok", "okay", "good", "done", "ready", "finished", "working", "there", "back", "up", "down", "live",
+          "available", "fixed", "resolved", "enough", "faster", "slower", "better", "worse", "easy", "possible",
+          "quick", "safe", "gone", "over", "sorted", "here", "set", "able"}
+_PERCEIVE = {"see", "get", "have", "notice", "receive", "find", "hear", "be", "feel", "know", "probably"}
+_HEDGE = re.compile(r"\b(?:probably|maybe|perhaps|hopefully|i think|i guess|i suppose|i bet|possibly|presumably)\b",
+                    re.IGNORECASE)
+_PRONOUN_SUBJECT = {"it", "that", "this", "which", "there", "everything", "something", "what", "he", "she", "they",
+                    "things", "these", "those", "nothing", "it's", "that's"}
+# Imperative verbs that set a standing way of working by themselves ("Use ...", "Prefer ...", "Be brief.").
+_STANDING_VERBS = {"use", "prefer", "keep", "follow", "stick", "avoid", "stay", "be", "default", "treat", "spell",
+                   "indent", "cite", "limit", "match", "respect", "favor", "favour", "minimize", "minimise",
+                   "maximize", "maximise", "remember", "capitalize", "capitalise", "lowercase", "uppercase"}
+# Imperative verbs about how something is said or written: standing when a manner follows ("Reply in French").
+_MANNER_VERBS = {"reply", "respond", "speak", "answer", "talk", "write", "comment", "document", "format", "log",
+                 "print", "output", "return", "report", "explain", "describe", "summarize", "summarise", "show",
+                 "display", "store", "save", "name", "label", "title", "translate", "address", "word", "phrase",
+                 "express", "date", "round", "sign", "prefix", "suffix", "sort", "wrap", "number", "quote"}
+_TASK_VERBS = _IMPERATIVE | _MANNER_VERBS | set("""validate escape sanitize sanitise localize localise normalize
+normalise trim strip align group split encode encrypt hash cache minify compress annotate mention credit attribute
+notify schedule bump pin tag link squash rebase lint type declare define import export expose hide wrap""".split())
+_FORMAT_WORD = re.compile(r"\b(?:in|as|using|like)\s+(?:[A-Z][\w+#-]*\b(?![./])|plain\b|simple\b|short\b|lower|upper|"
+                          r"snake|camel|kebab|sentence case|title case|bullet|tables?\b|metric|imperial|british|"
+                          r"american|utc|iso|the imperative|imperative|past tense|present tense|full sentences|"
+                          r"one line|\w+ style\b|\w+_case|\w+-case|(?:the )?(?:first|second|third)[- ]person|(?:active|passive) voice|"
+                          r"\w+ tense|\w+ mood)")
+_OPENER = re.compile(r"^(?:(?:ok|okay|so|also|and|but|btw|then|just|plus|oh|well|now|hey|hi|please|kindly|"
+                     r"let'?s|lets|one more thing|another thing|reminder|note)\b[\s,:;-]*)*", re.IGNORECASE)
+_POLITE = re.compile(r"^(?:can|could|would|will)\s+(?:you|we|u)\s+(?:please\s+|kindly\s+|always\s+)?", re.IGNORECASE)
+_NO_IDIOM = {"problem", "problems", "worries", "worry", "idea", "clue", "luck", "thanks", "thank", "way", "doubt",
+             "kidding", "rush", "wonder", "offense", "offence", "pressure", "biggie", "big", "matter", "one", "sir",
+             "i", "it", "you", "we", "that", "this", "not", "longer", "sorry", "need", "point", "reason", "harm",
+             "comment", "change", "changes", "difference", "response", "reply", "answer", "dice", "joke", "chance",
+             "hurry", "issue", "issues", "stress", "sweat", "go", "more", "nothing", "mercy", "surprise", "question",
+             "questions", "rest", "time", "news", "results", "result", "output", "errors", "error", "luck"}
+_MODAL = {"should", "must", "would", "could", "can", "will", "may", "might", "shall", "won't", "can't", "couldn't",
+          "wouldn't", "shouldn't", "mustn't"}
+_INTERJECTION = {"thanks", "thank", "great", "nice", "cool", "awesome", "perfect", "sorry", "good", "wow", "lol",
+                 "cheers", "excellent", "amazing", "brilliant", "sweet", "oops", "ugh", "damn", "congrats", "welcome"}
+_YES_NO = {"no", "yes", "ok", "okay", "nope", "yeah", "yep", "sure", "right", "wait", "hmm", "well", "fine"}
+_SCOPE_START_VERBS = {"get", "gets", "go", "goes", "has", "have", "carry", "carries", "use", "uses", "follow",
+                      "follows", "start", "starts", "end", "ends", "include", "includes", "live", "lives", "stay",
+                      "stays", "need", "needs", "belong", "belongs"}
+_SCOPE_START_NOT = {"good", "set", "done", "right", "fine", "clear", "okay", "ok", "the", "of", "i", "we", "you", "it",
+                    "this", "that", "time", "day", "night", "week", "morning", "along", "together", "over", "in",
+                    "at", "is", "was", "else", "idea", "ideas", "chance", "luck", "update", "updates", "news"}
+_TRAILING_START = re.compile(r"^(?:every time|each time|whenever)\b[^,]*,\s*(.*)$", re.IGNORECASE)
+
+
+def _is_past(w: str) -> bool:
+    return w in _PAST_IRREGULAR or (bool(re.fullmatch(r"[a-z]{2,}ed", w)) and w not in _ED_NOT_PAST)
+
+
+def _tokens(text: str) -> list:
+    words = [w.strip("'\".,;:!?()").lower() for w in _WORD.findall(text)]
+    return [w for w in words if w]
+
+
+def _clause_after(s: str, end: int) -> list:
+    """The words after position end, up to the end of that clause."""
+    return _tokens(re.split(r"[,;:—–(]|\s-\s", s[end:])[0])
+
+
+def _is_participle(w: str) -> bool:
+    return (w in _PAST_IRREGULAR or bool(re.fullmatch(r"[a-z]{2,}(?:ed|wn)", w))
+            or bool(re.fullmatch(r"[a-z]{3,}en", w)) and w not in {"often", "open", "even", "seven", "eleven", "when",
+                                                                      "then", "listen", "happen", "token", "kitten"})
+
+
+_BAD_STATE = {"broken", "stuck", "blocked", "crashed", "failed", "delayed", "cancelled", "canceled", "killed",
+              "corrupted", "lost", "gone", "skipped", "ignored", "rejected", "flagged", "throttled", "overwritten",
+              "disconnected", "timed", "wiped", "deleted", "dropped", "missed", "forgotten", "late", "slow",
+              "flaky", "red", "down", "outdated", "stale", "wrong", "behind", "empty", "full"}
+
+
+def _weak_cue_is_dead(s: str, m) -> bool:
+    """Is this always/never/don't a report, a complaint or reassurance rather than a rule?
+    "I never said that", "We always get this error", "You never finish the task", "Don't worry about it"."""
+    before = _clause_words(s, m.start())
+    marker = " ".join(m.group(0).lower().split())
+    after = _clause_after(s, m.end())
+    while after and after[0] in ("really", "even", "ever", "actually", "just", "quite", "truly", "once", "yet",
+                                 "still", "again", "seem", "seems", "to", "properly", "fully"):
+        after = after[1:]
+    verb = after[0] if after else ""
+    if before and before[-1] in _PRESENT_PERFECT:
+        return True  # "I have never used it", "We've always done it this way": a report
+    if verb and _is_past(verb) and not (before and before[-1] in ("is", "are", "be", "am", "'s", "'re")):
+        return True  # "I never said that", "We always got ..." (not a passive: "Main is always protected")
+    if marker in ("don't", "do not", "dont"):
+        if (verb in _REASSURE or (verb == "be" and after[1:2] and after[1] in ("sorry", "sad", "upset", "afraid"))
+                or (verb == "bother" and len(after) == 1)):
+            return True  # "Don't worry about it", "Don't bother, I fixed it"
+        return False
+    if verb in _EXPERIENCE:
+        rest = after[1:6]
+        if verb in ("run", "runs") and (not rest or rest[0] != "into"):
+            rest = []
+        if verb in ("end", "ends") and (not rest or rest[0] != "up"):
+            rest = []
+        if verb == "keep" and (not rest or not rest[0].endswith("ing")):
+            rest = []
+        for w in rest:
+            if w in ("to", "before", "after", "when", "unless", "for"):
+                break
+            if _TROUBLE.match(w):
+                return True  # "We always get this error after upgrading"
+    if before and before[-1] in _SPEAKER | {"he", "she", "they", "it"} and verb in _LAPSE:
+        return True  # "I always forget ...", "You never finish the task": a slip, not a rule
+    if before and before[-1] in ("you", "u") and not (_CONDITION.search(s) or _NORMATIVE.search(s)):
+        return True  # "You always ...": about what happened, unless it says when ("..., before you push")
+    return False
+
+
 def _is_fact(s: str, m) -> bool:
     """Does this weak rule word sit in a statement about a third-person thing ("The build always fails")?"""
     words = _clause_words(s, m.start())
+    marker = " ".join(m.group(0).lower().split())
     if not words:
+        lead = _TRAILING_START.match(s.strip()) if marker in _TRAILING else None
+        if lead:  # "Every time I run it, it crashes": the main clause after the comma decides
+            main = _tokens(lead.group(1))
+            while main and main[0] in _DISCOURSE:
+                main = main[1:]
+            if main and (main[0] in _THIRD or (len(main) > 1 and _looks_finite(main[1]) and main[0] not in _SPEAKER)):
+                return True
         return False  # "Always run ...", "Use tabs, never spaces"
     if any(w in _SPEAKER for w in words):
         return False  # "We always use metric", "When you push, always ..."
-    after = [w.lower() for w in _WORD.findall(s[m.end():])[:1]]
-    marker = " ".join(m.group(0).lower().split())
+    after = _tokens(s[m.end():])[:1]
     p0 = words[0]
+    if (words[-1] in ("is", "are", "be", "'s") and after and _is_participle(after[0]) and after[0] not in _BAD_STATE
+            and p0 not in _PRONOUN_SUBJECT):
+        return False  # a passive norm: "Prices are always shown in USD", "Main is always protected"
     if p0 in _THIRD:
         return True
     if p0 in _IMPERATIVE:
@@ -583,32 +769,229 @@ def _is_fact(s: str, m) -> bool:
     if len(words) <= 2 and re.fullmatch(r"[a-z]{3,}[^su\W]s", p0) and verb.isalpha():
         return True  # plural subject: "Deploys always take forever", "Tests don't run"
     if any(w in ("is", "are", "was", "were", "has", "have", "had", "been") for w in words[1:]):
-        return True  # "Main is always protected"
+        return True  # "The cache is always cold"
+    return False
+
+
+_GUESS_PAST = re.compile(r"\b(?:must|should|could|might|may)(?:\s+not)?\s*(?:have|'ve)\s+(?:been|\w+ed|"
+                         + "|".join(sorted(_PAST_IRREGULAR)) + r")\b", re.IGNORECASE)  # not "must have alt text"
+_GUESS_PRONOUN = re.compile(r"\b(?:" + "|".join(sorted(_PRONOUN_SUBJECT - {"which", "what"}, key=len, reverse=True))
+                            + r")\s+must\s+be\b", re.IGNORECASE)
+_GUESS_FEELING = re.compile(r"\b(?:you|we|i)\s+must\s+be\s+(?:so\s+|really\s+|very\s+)?(?:tired|joking|kidding|sick|"
+                            r"bored|busy|exhausted|frustrated|confused|thinking|mistaken|new|right|wrong|wondering|"
+                            r"annoyed|fed up)\b", re.IGNORECASE)
+
+
+def _unspeculate(s: str) -> str:
+    """s without guesses that use rule words: "It must have been the cache", "That must be why", "He must be busy"."""
+    for guess in (_GUESS_PAST, _GUESS_PRONOUN, _GUESS_FEELING):
+        s = guess.sub(" ", s)
+    return s
+
+
+def _is_plural(w: str) -> bool:
+    return len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is", "'s"))
+
+
+def _general(words: list, s: str, plural_alone: bool = False) -> bool:
+    """Does this request hold beyond one task? A scope word ("all", "every", "by default"), a standing condition
+    ("before you push", "after merging"), or a general plural object ("commit messages in English")."""
+    if _SCOPE.search(s) or _CONDITION.search(s):
+        return True
+    if any(w in _DEICTIC for w in words):
+        return False  # "this file", "the attached one", "today": one task
+    if not words or words[0] in _DETERMINER:
+        return False
+    for i, w in enumerate(words[:3]):
+        if w in _PREPOSITION or w in _DETERMINER:
+            break
+        if _is_plural(w):
+            rest = words[i + 1:]
+            if plural_alone or (rest and (rest[0] in _PREPOSITION or rest[0].endswith("ly") or rest[0] == "first")):
+                return True  # "commit messages in ...", "imports alphabetically", (with a preference) "short answers"
+    return False
+
+
+def _modal_rule(s: str) -> bool:
+    """"<thing> should/needs to/has to/ought to ...": a rule unless it is a guess, an expectation or a regret."""
+    if _HEDGE.search(s):
+        return False
+    for m in re.finditer(r"\b(?:should|shall|ought to|needs? to|has to|have to|had better|(?:is|are) supposed to|"
+                         r"(?:is|are) required to|(?:is|are) to)\b", s, re.IGNORECASE):
+        subject = _clause_words(s, m.start())
+        after = _clause_after(s, m.end())
+        while after and after[0] in ("not", "always", "never", "really", "also", "still", "only", "ever", "all"):
+            after = after[1:]
+        verb = after[0] if after else ""
+        if not subject or verb in ("have", "'ve", "been"):
+            continue  # "Should we ...", "should have asked": a question or a regret
+        if any(_is_past(w) for w in subject) and any(w in ("never", "not", "didn't", "did", "no") for w in subject):
+            continue  # "I never said you should do that"
+        last = subject[-1]
+        if last in ("i", "we") or last in _PRONOUN_SUBJECT:
+            if _general(after[1:], s[m.end():]):
+                return True
+            continue  # "We need to fix this bug", "This should fix the bug", "It should be fine now"
+        if last in ("you", "u"):
+            if verb in _PERCEIVE:
+                continue  # "You should see it now"
+            return True
+        if verb == "be" and after[1:2] and after[1] in _STATE and len(after) <= 4:
+            continue  # "The build should be done soon"
+        return True
+    return False
+
+
+def _preference(head: str, words: list) -> bool:
+    """"I prefer ...", "I'd rather ...", "I want every function to have a docstring", "We need all output in JSON"."""
+    m = re.match(r"(?:i|we)(?:'d|'ll| would| really| also| do| always| generally| usually)*\s+"
+                 r"(prefer|expect|want|need|like|rather|love|hate)\b\s*(.*)$", head, re.IGNORECASE)
+    if not m:
+        return False
+    verb, rest = m.group(1).lower(), m.group(2)
+    rest_words = _tokens(rest)
+    if verb in ("prefer", "rather"):
+        return True
+    if verb == "expect":
+        return bool(rest_words) and rest_words[0] not in _PRONOUN_SUBJECT | {"to", "you"}
+    if rest_words[:1] == ["to"]:
+        return _general(rest_words[2:], rest)  # "I want to see the diff": one task
+    if re.search(r"\b(?:to (?:be|have|stay|use|follow|look|read|go|include|match|start|end|keep|get|sound))\b", rest,
+                 re.IGNORECASE) and not any(w in _DEICTIC for w in rest_words):
+        return True  # "I want the docs to be in Markdown"
+    return _general(rest_words, rest, plural_alone=True)
+
+
+def _direct_rule(s: str) -> bool:
+    """A standing rule with no always/never/must: "Please keep answers short.", "Tabs, not spaces.",
+    "No emojis in the UI copy.", "Dates should be ISO 8601.", "Ask me before deleting anything."."""
+    text = s.strip()
+    body = text.rstrip(" .!\"')]*_")
+    head = _OPENER.sub("", body)
+    polite = _POLITE.match(head)
+    if polite:
+        head = head[polite.end():]
+    elif body.endswith("?"):
+        return False  # a question is a rule only with a rule word (see _is_rule)
+    head = head.rstrip(" ?")
+    words = _tokens(head)
+    if not words or (len(words) < 2 and words[0] not in _STANDING_VERBS):
+        return False
+    has_finite = any(w in _FINITE or w in _MODAL or _is_past(w) for w in words)
+    has_subject = any(w in ("i", "you", "we", "it", "he", "she", "they", "i'm", "it's", "we're", "you're", "they're")
+                      for w in words)
+    # "Tabs, not spaces." / "pnpm instead of npm": a preference with no verb
+    if not has_finite:
+        m = re.fullmatch(r"([^,;:]{1,60}),\s*(?:and\s+|but\s+)?not\s+[^,;:]{1,60}", head, re.IGNORECASE)
+        if m and m.group(1).strip().lower() not in _YES_NO:
+            return True
+        if (re.search(r"\b(?:instead of|rather than)\b", head, re.IGNORECASE)
+                and words[0] not in _SPEAKER | _TASK_VERBS | {"try"}):  # not "Try a queue instead of polling."
+            return True
+    # "No emojis in the UI copy.", "Plain text in emails, no HTML." (not "No problem.", "No, the other file.")
+    for m in re.finditer(r"(?:^|,\s*)no\s+([\w'-]+)", head, re.IGNORECASE):
+        if not has_finite and m.group(1).lower() not in _NO_IDIOM and not polite:
+            return True
+    # "Max line length is 100.", "At most three retries."
+    if re.match(r"(?:max|maximum|min|minimum|at most|at least|up to|limit|cap)\b", head, re.IGNORECASE):
+        return True
+    # "Short paragraphs, please.", "One commit per change.", "Two-space indentation everywhere."
+    if (not has_finite and not has_subject and words[0] not in _SPEAKER | _YES_NO | (_DETERMINER - {"one"})
+            | _INTERJECTION | _TASK_VERBS | _PRONOUN_SUBJECT
+            and not (words[0] in ("all", "every", "each", "any", "only") and words[1] in _SCOPE_START_NOT)):
+        if re.search(r",\s*please$", head, re.IGNORECASE) or _SCOPE.search(head):
+            return True
+    # "Ask me before deleting anything.", "Check with me first.", "Get my OK before merging."
+    if re.search(r"\b(?:ask|check with|confirm with|talk to|speak to|consult|ping|run (?:it|this|that|them|things|"
+                 r"changes|everything) (?:by|past))\s+(?:me|us)\b(?:[^.!?]{0,60}\b(?:before|first|prior to)\b)",
+                 head, re.IGNORECASE) or re.search(r"\bask (?:me |us )?first\b", head, re.IGNORECASE):
+        return True
+    approval = r"(?:ok|okay|approval|sign-?off|go-ahead|permission|review|consent|say-so|green light)"
+    if re.search(rf"\b(?:my|our)\s+{approval}\b[^.!?]{{0,40}}\b(?:before|first)\b|\bwithout (?:my|our) {approval}\b|"
+                 rf"\b(?:needs?|requires?|gets?)\s+(?:my|our)\s+(?:explicit\s+|written\s+)?{approval}\b",
+                 head, re.IGNORECASE):
+        return True
+    if _modal_rule(head):
+        return True
+    if _preference(head, words):
+        return True
+    # "We follow PEP 8.", "We deploy only on Tuesdays.": the team's way of working, in the present
+    if words[0] == "we" and len(words) > 1 and not (words[1] in _FINITE or _is_past(words[1])):
+        if words[1] in {"use", "follow", "prefer", "avoid", "stick", "target", "support", "write", "name", "format",
+                        "indent", "squash", "rebase", "review", "document", "test", "keep", "ship"}:
+            return True
+        if words[1] in _TASK_VERBS and _general(words[2:], head):
+            return True
+    # "All dates in UTC.", "Only British spelling.", "Every function gets a docstring."
+    if words[0] in ("all", "every", "each", "only", "any") and words[1] not in _SCOPE_START_NOT:
+        finite = [w for w in words[1:] if (w in _FINITE or _is_past(w)) and w not in _SCOPE_START_VERBS]
+        if not finite and not any(w in ("now", "anymore", "yet", "today", "yesterday", "again") for w in words):
+            return True  # a fragment, or a norm verb in the present: "Each module gets its own test file."
+    # "The main branch stays green.": a thing that has to stay in a state
+    m = re.search(r"\b(?:stays|remains|stay|remain)\s+(\w+)", head, re.IGNORECASE)
+    if (m and words[0] not in _SPEAKER | _PRONOUN_SUBJECT and m.group(1).lower() not in _BAD_STATE
+            and not any(_is_past(w) or w in _ONE_OFF for w in words)):
+        return True
+    # "Tests go in the tests folder.": a general plural thing and where it belongs
+    if (_is_plural(words[0]) and len(words) > 2 and words[1] in ("go", "belong", "live", "stay", "sit")
+            and words[2] in _PREPOSITION | {"under", "next", "inside", "outside", "together"}):
+        return True
+    # "Units in metric.", "Code comments in English only.": a verbless norm about how things are written
+    if (not has_finite and words[0] not in _SPEAKER | _YES_NO | _STANDING_VERBS | _TASK_VERBS | _DETERMINER
+            and not any(w in _DEICTIC for w in words) and any(_is_plural(w) for w in words[:3])
+            and (_FORMAT_WORD.search(head) or words[-1] == "only")):
+        return True
+    # An imperative: "Be brief.", "Use double quotes for strings.", "Capitalize all headings."
+    verb, nxt = words[0], (words[1] if len(words) > 1 else "")
+    if nxt in ("of", "is", "are", "was", "were", "'s", "has", "can", "will"):
+        return False  # "Use of global state caused this"
+    if re.search(r"\bfirst,?\s+then\b", head, re.IGNORECASE) and (verb in _TASK_VERBS | _STANDING_VERBS):
+        return True  # an order of work: "Answer first, then explain."
+    if verb in _STANDING_VERBS:
+        return not (nxt in _DEICTIC or any(_is_past(w) or w in _ONE_OFF for w in words[1:]))
+    if verb in _MANNER_VERBS and nxt not in ("a", "an") and not any(w in _DEICTIC for w in words):
+        if _FORMAT_WORD.search(head):
+            return True  # "Reply in French.", "Write docstrings in Google style."
+        if nxt and nxt not in _DETERMINER and len(words) > 2 and words[2] in _PREPOSITION:
+            return True  # "Format money with two decimals.", "Return errors as JSON."
+    if verb in _TASK_VERBS or re.fullmatch(r"[a-z]{3,}(?:ize|ise|ify|ate)", verb):
+        return _general(words[1:], head)
+    # A verb not in the lists ("Mock external APIs in tests."): only a general plural object with a complement
+    if (not has_finite and not has_subject and verb.isalpha()
+            and verb not in _SPEAKER | _THIRD | _DETERMINER | _INTERJECTION | _YES_NO | _PRONOUN_SUBJECT | _FUNCTION_END
+            and not _is_plural(verb)
+            and not re.search(r"(?:ing|ed)$", verb) and not (nxt in _FINITE or _looks_finite(nxt))
+            and not any(_TROUBLE.match(w) or w in _ONE_OFF or _is_past(w) for w in words)):
+        return _general(words[1:], head)
     return False
 
 
 def _is_rule(s: str) -> bool:
     plain = re.sub(r"\bnever\s*mind\b", "", s, flags=re.IGNORECASE)
+    plain = _unspeculate(plain)
     if _STRONG.search(plain):
         return True
     first = (_WORD.findall(plain)[:1] or [""])[0].lower()
     if first in ("keep", "stick", "prefer", "remember"):
         return True  # "Keep responses short.", "Remember that the API never returns null."
     weak = list(_WEAK.finditer(plain))
-    if not weak:
-        return False
     # Approved design: a question with a rule word is shown. A stray question costs little; a lost rule is a
     # false all-clear.
-    if plain.rstrip(" \"')]").endswith("?"):
+    if weak and plain.rstrip(" \"')]").endswith("?"):
         return True
-    if _NORMATIVE.search(plain):
-        return True
-    return any(not _is_fact(plain, m) for m in weak)
+    weak = [m for m in weak if not _weak_cue_is_dead(plain, m)]
+    if weak:
+        if _NORMATIVE.search(plain):
+            return True
+        if any(not _is_fact(plain, m) for m in weak):
+            return True
+    return _direct_rule(plain)
 
 
 def rule_sentences(text: str) -> list:
     """The sentences of one message that read as a standing rule, in the user's own words. When unsure, show:
-    a stray non-rule line is cheaper than a lost rule."""
+    a stray non-rule line is cheaper than a lost rule. English only: the word lists are English, so a rule in
+    another language is not picked up here; keep it with the checker's `rules add`."""
     out = []
     for seg in _segments(text):
         for s in _SENTENCE_END.split(_drop_long_quotes(seg)):
@@ -758,19 +1141,40 @@ def capped(rules: list, budget: int = MAX_TOKENS, truncated: bool = False) -> li
     return lines
 
 
-def _core_text() -> str:
+def checker_command(windows=None) -> str:
+    """The exact command that runs this plugin's checker, path quoted. POSIX: python3, as hooks.json runs the
+    hook. Windows: the Python running this hook (sys.executable), quoted, since python3 may not be on PATH."""
+    windows = os.name == "nt" if windows is None else windows
+    path = str(CHECKER)
+    if windows:
+        return f'"{sys.executable}" "{path}"'
+    if any(c in path for c in '"$`\\'):  # characters a POSIX shell still reads inside double quotes
+        return "python3 " + shlex.quote(path)
+    return f'python3 "{path}"'
+
+
+def _core_text():
+    """(core text, notes): the core with {check} filled in, and one line for each thing that could not be done."""
     try:
         text = CORE.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
-        return ""  # no core file: print only the rules
+        return "", [f"anti-sabotage: core text missing ({CORE})"]
+    notes = []
+    if "{check}" in text:
+        text = text.replace("{check}", checker_command())
+        if not CHECKER.is_file():
+            notes.append(f"anti-sabotage: checker missing ({CHECKER}); copy the whole scripts/ folder")
     if est_tokens(text) > CORE_MAX_TOKENS:
         text = _cut_middle(text, int(CORE_MAX_TOKENS * 3.5) - 20, str(CORE))
-    return text
+    return text, notes
 
 
-def session_text(root: Path) -> str:
-    core = _core_text()
-    parts = [core] if core else []
+def session_text(root: Path, input_problem: str = "") -> str:
+    """What session start prints: the core, a line for each problem, then the standing rules (capped)."""
+    core, notes = _core_text()
+    if input_problem:
+        notes.append(f"anti-sabotage: hook input could not be read ({input_problem}); rules shown for {root}")
+    parts = ([core] if core else []) + notes
     try:
         rules, truncated = recent_standing_rules(root)
     except (Unsafe, OSError, ValueError) as e:
@@ -798,9 +1202,12 @@ def _payload() -> dict:
     if len(raw) > MAX_INPUT_BYTES:
         raise _TooBig()
     text = raw.decode("utf-8", errors="replace")
-    data = json.loads(text) if text.strip() else {}
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError:
+        raise ValueError("not valid JSON") from None
     if not isinstance(data, dict):
-        raise ValueError("hook input is not a JSON object")
+        raise ValueError(f"a JSON {type(data).__name__}, not an object")
     return data
 
 
@@ -813,11 +1220,11 @@ def _main(argv: list):
         payload, problem = _payload(), ""
     except _TooBig:
         payload, problem = {}, f"the hook input is over {MAX_INPUT_BYTES // (1024 * 1024)} MB"
-    except ValueError:
-        payload, problem = {}, "the hook input is not a JSON object"
+    except ValueError as e:
+        payload, problem = {}, f"the hook input is {e}"
     root = project_dir(payload)
     if mode == "session-start":
-        return session_text(root), ""
+        return session_text(root, problem.replace("the hook input is ", "", 1)), ""
     note = "; if it gave a standing rule, record it with: rules add"
     if problem:
         return "", f"anti-sabotage: message not saved: {problem}{note}\n"

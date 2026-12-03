@@ -455,10 +455,12 @@ def test_core_alone_when_there_are_no_rules(tmp_path, hook_core):
 
 
 def test_missing_core_prints_only_the_rules(tmp_path, hook_no_core):
-    assert start(hook_no_core, tmp_path) == ""
+    # v0.4.1 round 3: the missing core is said in one line (never dropped silently); the rules still print.
+    missing = f"anti-sabotage: core text missing ({hook_no_core.resolve().parents[1] / 'core.md'})"
+    assert start(hook_no_core, tmp_path) == missing + "\n"
     say(hook_no_core, tmp_path, "Never push to main.")
     out = start(hook_no_core, tmp_path)
-    assert out.startswith("Standing rules") and "Never push to main." in out
+    assert out.startswith(missing + "\nStanding rules") and "Never push to main." in out
 
 
 def test_core_path_is_next_to_the_scripts_folder():

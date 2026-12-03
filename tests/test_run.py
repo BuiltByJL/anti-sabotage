@@ -108,8 +108,14 @@ def test_command_not_found_fails(ready):
 
 
 def test_unknown_count_is_logged_as_question_mark(ready):
+    # v0.4.1 round 3: this used to pass (exit 0) with no count read, a false all-clear.
+    # Now it is "could not check" (exit 2) unless the user says it is not a test command.
     r = run_script("run", "--label", "build", "--", *py("print('built')"), cwd=ready)
+    assert r.returncode == 2
+    assert "tests=?" in claims(ready)[0]
+    r = run_script("run", "--no-count", "--label", "build", "--", *py("print('built')"), cwd=ready)
     assert r.returncode == 0
+    assert "UNVERIFIED" in r.stdout
     assert "tests=?" in claims(ready)[0]
 
 

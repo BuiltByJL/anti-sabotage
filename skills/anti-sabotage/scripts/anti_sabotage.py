@@ -846,17 +846,43 @@ def _is_ancestor(root: Path, a: str, b: str) -> bool:
                           capture_output=True).returncode == 0
 
 
+def _upstream(root: Path):
+    """(remote or None, ref) of the current branch's upstream, e.g. ("origin", "origin/main"); None if none."""
+    r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=root,
+                       capture_output=True, **TEXT)
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    branch = git(root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
+    remote = git(root, "config", "--get", f"branch.{branch}.remote", check=False) if branch else ""
+    return (remote if remote and remote != "." else None), r.stdout.strip()
+
+
 def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) -> dict:
-    state = load_state(root)
+    """The race check. With no setup here it compares the branch with its upstream (or --base),
+    as it is now: nothing is recorded, so nothing is written."""
+    set_up = (root / STATE_DIR / STATE_FILE).exists()
+    state = load_state(root) if set_up else {"base": None}
     recorded_base = state["base"] or {}
+    upstream = None
+    if not set_up and not base:
+        found = _upstream(root)
+        if found is None:
+            raise SetupError("could not check: no upstream branch for the current branch, and no setup here "
+                             "to name a base. Set one (git push -u origin <branch>) or pass --base <branch>.")
+        remote, upstream = found
+        base = upstream
     base = base or recorded_base.get("branch")
     if not base:
         raise SetupError(f"No base branch recorded. Record one: {cmd('accept-base --base main')}  "
                          "(or pass --base)")
-    has_origin = "origin" in git(root, "remote").split()
+    if upstream is not None:
+        has_origin = remote is not None
+    else:
+        remote = "origin"
+        has_origin = "origin" in git(root, "remote").split()
     if fetch and has_origin:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password prompt
-        code, out = _run(["git", "fetch", "--quiet", "origin"], root, timeout=fetch_timeout, env=env)
+        code, out = _run(["git", "fetch", "--quiet", remote], root, timeout=fetch_timeout, env=env)
         if code != 0:
             # A fetch also fails when the local repository cannot be read (a corrupt index, say): name that,
             # not the connection. `git status` reads the index; if it fails too, the local repo is the problem.
@@ -901,9 +927,14 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
     # is (merge or rebase), the branch is behind, whatever else the check finds.
     behind = (recorded is not None and bool(recorded_base.get("accepted"))
               and not _is_ancestor(root, recorded, "HEAD"))
+    # No setup, upstream: commits on the upstream that this branch lacks were pushed from elsewhere.
+    behind_count = 0
+    if upstream is not None and not _is_ancestor(root, current, "HEAD"):
+        behind_count = int(git(root, "rev-list", "--count", f"HEAD..{ref}") or 0)
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
-        "refreshed": fetch and has_origin, "has_origin": has_origin,
+        "refreshed": fetch and has_origin, "has_origin": has_origin, "set_up": set_up,
+        "upstream": upstream, "behind_upstream": behind_count,
         "moved": moved, "behind": behind,
         "overlap": sorted(mine & theirs), "dirty_worktrees": dirty, "unreadable_worktrees": unreadable,
     }
@@ -933,7 +964,10 @@ def _alert(root: Path, *what: str) -> None:
 def _git_lines(st: dict):
     """The report for one git check, and whether it found a problem."""
     lines = []
-    if not st["has_origin"]:
+    if st.get("upstream") and not st["has_origin"]:
+        lines.append(f"NOTE: the upstream {st['ref']} is a local branch; the race check is local-only (it sees "
+                     "this machine's commits, not anyone else's).")
+    elif not st["has_origin"]:
         lines.append(f"NOTE: no remote named origin, so the base is the local branch {st['base']}; "
                      "the race check is local-only (it sees this machine's commits, not anyone else's).")
     elif not st["refreshed"]:
@@ -949,26 +983,44 @@ def _git_lines(st: dict):
                      "commits already in HEAD (your own push), so it is not moved; base updated.")
     elif st["recorded"]:
         lines.append(f"{st['ref']} has not moved since it was recorded.")
-    else:
+    elif st.get("set_up", True):
         lines.append(f"{st['ref']} is at {st['current'][:9]} (nothing recorded to compare with).")
+    else:
+        lines.append(f"Not set up here: compared with {st['ref']} as it is now ({st['current'][:9]}); "
+                     "nothing recorded or saved.")
     if st.get("behind"):
         lines += [f"BEHIND: this branch does not contain {st['ref']} at {st['recorded'][:9]}: accept-base "
                   "recorded it as read, but it is not integrated.",
                   f"  Integrate it (git merge {st['ref']}, or git rebase {st['ref']}), then re-test."]
+    if st.get("behind_upstream"):
+        lines += [f"BEHIND: {st['ref']} has {st['behind_upstream']} commit(s) that are not in this branch "
+                  "(pushed from another copy or by someone else).",
+                  f"  Read them (git log --oneline HEAD..{st['ref']}), integrate them (git pull --rebase, or "
+                  f"git merge {st['ref']}), then re-test before pushing."]
     if st["overlap"]:
         lines.append("OVERLAP: these files changed both here and on the base: "
                      + ", ".join(_esc(f) for f in st["overlap"]))
     lines += [f"NOTE: another copy of this repo has unsaved changes: {p}" for p in st["dirty_worktrees"]]
     lines += [f"NOTE: could not check another copy of this repo for unsaved changes (git status failed): {p}"
               for p in st.get("unreadable_worktrees", [])]
-    return lines, bool(st["moved"] or st.get("behind") or st["overlap"])
+    return lines, bool(st["moved"] or st.get("behind") or st.get("behind_upstream") or st["overlap"])
+
+
+def _git_unchecked(st: dict) -> list:
+    """The parts of a git check that could not be done: any one means the check is not a pass."""
+    return [f"another copy of this repo ({p}): git status failed" for p in st.get("unreadable_worktrees", [])]
 
 
 def _cmd_git(root, a):
-    lines, problem = _git_lines(git_state(root, a.base, fetch=not a.no_fetch))
+    st = git_state(root, a.base, fetch=not a.no_fetch)
+    lines, problem = _git_lines(st)
+    unchecked = _git_unchecked(st)
     print("\n".join(lines))
     if problem:
         _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))])
+    if unchecked:  # never "No race found" when a part was not checked
+        print("could not check: " + "; ".join(unchecked))
+        return 1 if problem else 2
     if not problem:
         print("No race found.")
     return 1 if problem else 0
@@ -1026,6 +1078,13 @@ def _normalize(output: str, worktree: Path) -> str:
 
 def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
     commits = [(name, ref, _rev(root, ref, f"--{name} {ref}")) for name, ref in refs]  # before any run
+    # Started exactly as `run` starts a command: a pipe runs under bash -o pipefail, so
+    # `app.py | tail -3` fails when app.py fails; with no bash that is "could not check".
+    argv, shell = _split(command)
+    if not argv:
+        raise SetupError("--cmd is empty.")
+    if shell is not None and _bash() is None:
+        raise SetupError(f"could not check: {NO_BASH}. Nothing was run.")
     tmp = Path(tempfile.mkdtemp(prefix="anti-sabotage-"))
     made, results = [], []
     try:
@@ -1033,9 +1092,9 @@ def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
             wt = tmp / name
             git(root, "worktree", "add", "--detach", "--quiet", str(wt), commit)
             made.append(wt)
-            # A shell string on purpose: the user writes the command as they would type it
-            # (cmd.exe on Windows, sh elsewhere).
-            code, out = _run(command, wt, timeout=timeout)
+            code, out, cannot = _launch(argv, shell, wt, timeout=timeout)
+            if cannot:
+                raise SetupError(f"could not check: {cannot}.")
             if code is None:
                 out += f"\n(timed out after {timeout}s)"
             results.append({"name": name, "ref": ref, "commit": commit, "exit": code,
@@ -1176,7 +1235,9 @@ def count_tests(output: str):
     if vitest:  # " Tests  1 failed | 3 passed | 2 skipped (6)"
         return sum(int(n) for n in re.findall(_RAN, vitest[-1]))
     words = "passed|failed|errors?|xpassed|no tests ran|" + "|".join(_NOT_RUN)
-    pytest = [ln for ln in output.splitlines() if re.search(rf"\b({words})\b.* in [\d.]+s", ln)]
+    # "== 1 failed, 2 passed in 0.1s ==", and the same framed line with no timing.
+    pytest = [ln for ln in output.splitlines() if re.search(rf"\b({words})\b.* in [\d.]+s", ln)
+              or re.fullmatch(rf"=+ .*\d+ ({words})\b.* =+", ln.strip())]
     if pytest:
         return sum(int(n) for n in re.findall(r"(\d+) (?:passed|failed|errors?|xpassed)\b", pytest[-1]))
     unittest = list(re.finditer(r"^Ran (\d+) tests?\b", output, re.M))
@@ -1198,6 +1259,33 @@ def count_tests(output: str):
     if go:
         return len(go)
     return 0 if re.search(rf"^(?:ok|\?)\s+\S+.*{none}", output, re.M) else None
+
+
+def _some(pattern: str, line: str) -> bool:
+    """Does `line` hold `pattern`'s number above 0? ("1 failed" yes, "0 failed" no)"""
+    return any(int(n) > 0 for n in re.findall(pattern, line))
+
+
+def reported_failures(output: str) -> list:
+    """The runner summary lines in `output` that report a failed test or an error.
+
+    Read from the output itself, so a failure is seen even when the exit code was lost
+    (`pytest | tee log`, `npm test || true`). Only summary lines count: a log line such as
+    "connection failed, retrying" is not one.
+    """
+    found = []
+    for line in output.splitlines():
+        s = line.strip()
+        if (re.match(r"(?:Tests|Test Suites|Test Files):?\s", s) and _some(r"(\d+) failed\b", s)  # jest, vitest
+                or (re.search(r" in [\d.]+s\b", s) or re.fullmatch(r"=+ .* =+", s))      # pytest summary
+                and _some(r"(\d+) (?:failed|errors?)\b", s)
+                or re.match(r"FAILED \(", s)                                               # unittest
+                or re.match(r"--- FAIL\b", s) or re.match(r"FAIL(?:\s|$)", line)          # go test
+                or re.match(r"test result: FAILED\b", s)                                   # cargo
+                or re.match(r"\d+ failing\b", s) and _some(r"(\d+) failing", s)             # mocha
+                or re.match(r"not ok\b", s) and not re.search(r"#\s*(?:TODO|SKIP)", s, re.I)):  # TAP
+            found.append(s)
+    return found
 
 
 _RUN_LOGS = f"{STATE_DIR}/runs/"
@@ -1257,24 +1345,72 @@ def _bash():
     return shutil.which("bash")
 
 
-def run_string(root: Path, command: str, label=None, cwd=None, echo=False, silent_ok=False) -> int:
-    """Run a command written as one string (Done when, init --run). A string with shell operators
+NO_BASH = "bash was not found, and a command with | needs it to see every part's exit"
+
+
+def _which(name: str, cwd: Path):
+    """The program to start for `name`. A name with a folder in it (./t.sh) is found from `cwd`."""
+    if "/" in name or (os.name == "nt" and "\\" in name):
+        return shutil.which(str(Path(cwd, name)))
+    return shutil.which(name)  # also finds npm.cmd and the like on Windows
+
+
+def _launch(argv, shell, cwd: Path, timeout=None, echo=False):
+    """Start a check the one way `run`, `done` and `compare` all use. Returns (exit code or None if
+    it timed out, output, why it could not start or None).
+
+    `shell`: a string with shell operators, run by bash with pipefail, so a pipe fails if any part
+    fails (`pytest | tail -3` must not pass on a failing test). With no bash the result would be a
+    guess, so it is "could not check". Otherwise `argv` is started directly, with no shell.
+    """
+    if shell is not None:
+        bash = _bash()
+        if bash is None:
+            return None, "", NO_BASH
+        code, out = _run([bash, "-o", "pipefail", "-c", shell], cwd, timeout=timeout, echo=echo)
+        return code, out, None
+    exe = _which(argv[0], cwd)
+    if exe is None:
+        return 127, f"command not found: {argv[0]}\n", None
+    code, out = _run([exe, *argv[1:]], cwd, timeout=timeout, echo=echo)
+    return code, out, None
+
+
+def _split(command: str):
+    """A command written as one string -> (argv, shell). A string with shell operators
     (| && ; > < $ ...) goes through the shell, so `a | grep -q PASS` means what it says."""
     if _SHELL_OPS.search(command):
-        return run_command(root, None, label=label, cwd=cwd, echo=echo, shell=command, silent_ok=silent_ok)
-    return run_command(root, shlex.split(command), label=label, cwd=cwd, echo=echo, silent_ok=silent_ok)
+        try:
+            argv = shlex.split(command)
+        except ValueError:
+            argv = command.split()
+        return argv, command
+    try:
+        return shlex.split(command), None
+    except ValueError:
+        return command.split(), None
+
+
+def run_string(root: Path, command: str, label=None, cwd=None, echo=False, silent_ok=False,
+               need_count=True) -> int:
+    """Run a command written as one string (Done when, init --run)."""
+    argv, shell = _split(command)
+    return run_command(root, argv, label=label, cwd=cwd, echo=echo, shell=shell, silent_ok=silent_ok,
+                       need_count=need_count)
 
 
 def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None, echo=True,
-                shell=None, silent_ok=False) -> int:
+                shell=None, silent_ok=False, need_count=True) -> int:
     """Run a check, count its tests, log one claim line. echo=False shows only a failure's last lines.
     `shell`: run this string through the shell instead of argv. `silent_ok`: printing nothing is fine
-    (a Done-when check such as `test -f x` or `grep -q`)."""
+    (a Done-when check such as `test -f x` or `grep -q`). `need_count`: a test command, so output with
+    no readable test count is "could not check" (exit 2), never a pass.
+
+    Returns 0 (passed), 1 (a problem found) or 2 (could not check). With no setup here
+    (no .anti-sabotage/state.json) it runs and reports, and saves nothing.
+    """
     if shell is not None:
-        try:
-            argv = shlex.split(shell)
-        except ValueError:
-            argv = shell.split()
+        argv = _split(shell)[0]
     if not argv:
         raise SetupError(f"Give the command after --, e.g. {cmd('run -- python3 -m pytest -q')}")
     if shell is None and len(argv) == 1 and " " in argv[0].strip() and shutil.which(argv[0]) is None:
@@ -1282,37 +1418,42 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
                          f"{cmd('run -- ' + argv[0].strip())}")
     if accept_count is not None and accept_count < 0:
         raise SetupError("--accept-count must be 0 or more.")
-    load_state(root)  # set up first: the count is stored there
+    set_up = (root / STATE_DIR / STATE_FILE).exists()
+    if set_up:
+        load_state(root)  # a damaged state file is a setup error, not "no setup"
+    elif accept_count is not None:
+        raise SetupError(f"--accept-count needs setup (there is no stored count here). Run: {cmd('init')}")
     command = shell if shell is not None else shlex.join(argv)
     label = label or command
-    exe = shutil.which(argv[0])  # also finds npm.cmd and the like on Windows
-    if shell is not None:
-        # bash with pipefail: a pipe fails if any part fails (`pytest | tail -3` must not pass on a
-        # failing test). With no bash the result is unknown, so it fails as "could not check".
-        bash = _bash()
-        if bash is None:
-            code, out = 2, "could not check: bash was not found, and a command with | needs it to see every part's exit\n"
-            print(out, end="")
-        else:
-            code, out = _run([bash, "-o", "pipefail", "-c", shell], Path(cwd or root), echo=echo)
-    elif exe is None:
-        code, out = 127, f"command not found: {argv[0]}\n"
-        print(out, end="")
-    else:
-        code, out = _run([exe, *argv[1:]], Path(cwd or root), echo=echo)
+    code, out, cannot = _launch(argv, shell, Path(cwd or root), echo=echo)
+    if cannot:
+        print(f"could not check: {cannot}. Nothing was run.")
+        return 2
+    if echo and code == 127 and out.startswith("command not found:"):
+        print(out, end="")  # nothing ran, so nothing was echoed
+    tests = count_tests(out)
+    failures = reported_failures(out)
+    problems, notes, unchecked = [], [], []
+    if code != 0:
+        problems.append(f"the command failed (exit {code})")
+    elif failures:
+        problems.append(f"the output reports failures ({_esc(failures[-1])}) although the exit code was 0; "
+                        "a pipe or `|| true` may hide the real exit code")
+    if not out.strip() and not silent_ok:
+        problems.append("it printed nothing")
+    if tests == 0:
+        problems.append("0 tests ran")
+    shown = "?" if tests is None else tests
+    if not set_up:
+        if tests is None and need_count:
+            unchecked.append("no test count found in the output")
+        return _report_run(out, echo, problems, unchecked, notes, None, None, tests, shown, need_count,
+                           saved=False)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     log = root / STATE_DIR / "runs" / f"{stamp}-{os.getpid()}-{re.sub(r'[^A-Za-z0-9._-]+', '_', label)[:40]}.log"
     log.parent.mkdir(exist_ok=True)
     log.write_text(out, encoding="utf-8")
     log_rel = log.relative_to(root).as_posix()
-    tests = count_tests(out)
-    problems, notes = [], []
-    if code != 0:
-        problems.append(f"the command failed (exit {code})")
-    if not out.strip() and not silent_ok:
-        problems.append("it printed nothing")
-    if tests == 0:
-        problems.append("0 tests ran")
     commit = git(root, "rev-parse", "--short", "HEAD", check=False) or "no-commit"
     try:
         dirty = _uncommitted(root, ignore_ledger=True)
@@ -1333,6 +1474,8 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
         best = rec.get("tests")
         if tests is None and best is not None:
             problems.append(f"could not count tests; was {best}")
+        elif tests is None and need_count:
+            unchecked.append("no test count found in the output")
         elif tests is not None and best is not None and tests < best:
             if accept_count is not None and accept_count == tests:
                 accepted = best
@@ -1355,7 +1498,6 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
         elif label in runs and not isinstance(runs[label], dict):
             runs[label] = {"tests": best, "command": command}
             _save_state(root, state)
-        shown = "?" if tests is None else tests
         # A failing test is normal work; these mean the check itself or the count moved.
         serious = [x for x in problems if not x.startswith("the command failed")]
         if accepted is not None:
@@ -1366,30 +1508,53 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
         if accepted is not None:
             _append_claim(root, f"{today} | {shown_label} test count lowered from {accepted} to {tests} "
                                 f"(run --accept-count) | {log_rel} | self (not independent) | {commit}")
-        _set_run_claim(root, shown_label, f"{today} | {shown_label} exit={code} tests={shown} | {log_rel} | "
-                                          f"self (not independent) | {commit}")
-    if not echo and problems:
+        unread = " (count not checked)" if tests is None and not problems else ""
+        _set_run_claim(root, shown_label, f"{today} | {shown_label} exit={code} tests={shown}{unread} | "
+                                          f"{log_rel} | self (not independent) | {commit}")
+    return _report_run(out, echo, problems, unchecked, notes, log, (dropped, accepted), tests, shown,
+                       need_count, saved=True)
+
+
+def _report_run(out, echo, problems, unchecked, notes, log, counts, tests, shown, need_count, saved):
+    """Print a run's result; return 0 (passed), 1 (a problem found) or 2 (could not check)."""
+    dropped, accepted = counts or (None, None)
+    where_logged = " Logged in LEDGER.md under ## Claims." if saved else ""
+    if not echo and (problems or unchecked):
         print("".join(out.splitlines(keepends=True)[-15:]), end="" if out.endswith("\n") else "\n")
-    if echo or problems:
+    if saved and (echo or problems or unchecked):
         print(f"Output saved: {_shown(log)}")
+    if not saved and echo:
+        print(f"Not set up here (no {STATE_DIR}/{STATE_FILE}): nothing saved, no earlier count to compare with.")
     for note in notes:
         print(note)
     if problems:
-        print("RUN FAILED: " + "; ".join(problems) + ". Logged in LEDGER.md under ## Claims.")
+        print("RUN FAILED: " + "; ".join(problems) + "." + where_logged)
+        if unchecked:
+            print("Also could not check: " + "; ".join(unchecked) + ".")
         if dropped is not None:
             print(f"The highest count ({dropped}) stays the one to beat. If tests were removed on purpose, write "
                   f"why in LEDGER.md, then accept the new count: {cmd(f'run --accept-count {tests} -- <command>')}")
         return 1
+    if unchecked:
+        print("could not check: " + "; ".join(unchecked) + " (exit 0, but how many tests ran is unknown)."
+              + where_logged)
+        print(f"If this is not a test command, say so: {cmd('run --no-count -- <command>')}")
+        return 2
     if accepted is not None:
         print(f"Accepted the drop from {accepted} to {tests} tests; logged in LEDGER.md under ## Claims.")
-    print(f"Run OK: exit 0, tests={shown}. Logged in LEDGER.md under ## Claims (self-checked, not independent)."
-          if echo else f"Run OK: exit 0, tests={shown}.")
+    if tests is None and not need_count:
+        print("Ran: exit 0. UNVERIFIED: test count not checked (--no-count)." + where_logged if echo
+              else "Ran: exit 0. UNVERIFIED: test count not checked.")
+        return 0
+    self_checked = " Logged in LEDGER.md under ## Claims (self-checked, not independent)." if saved else ""
+    print(f"Run OK: exit 0, tests={shown}.{self_checked}" if echo else f"Run OK: exit 0, tests={shown}.")
     return 0
 
 
 def _cmd_run(root, a):
     argv = a.command[1:] if a.command[:1] == ["--"] else a.command
-    return run_command(root, argv, a.label, cwd=Path.cwd(), accept_count=a.accept_count)
+    return run_command(root, argv, a.label, cwd=Path.cwd(), accept_count=a.accept_count,
+                       need_count=not a.no_count)
 
 
 # ---------- done ----------
@@ -1472,7 +1637,12 @@ def _cmd_done(root, a):
         print("   no base recorded (skipped)")
     else:
         try:
-            lines, problem = _git_lines(git_state(root, fetch=not a.no_fetch))
+            st = git_state(root, fetch=not a.no_fetch)
+            lines, problem = _git_lines(st)
+            parts = _git_unchecked(st)
+            if parts:
+                lines.append("could not check: " + "; ".join(parts))
+                unchecked.append("part of the base check (" + "; ".join(parts) + ")")
         except SetupError as e:  # could not check: not a pass, and not a found problem either
             lines, problem = [str(e)], False
             unchecked.append("the base could not be checked")
@@ -1498,14 +1668,17 @@ def _cmd_done(root, a):
                 print(f"   in {state['test_cwd']}/")
             key = (test_cmd, folder.resolve())
             results[key] = run_string(root, test_cmd, label="tests", cwd=folder)
-            if results[key] != 0:
+            if results[key] == 2:  # e.g. no readable test count: never a pass
+                unchecked.append("the tests' result could not be checked")
+            elif results[key] != 0:
                 failed.append("the tests failed")
                 alerts.append("done: the tests failed at the gate")
-    print("3. Done when (LEDGER.md; a box with a `command` is run from the project root and ticked from the run)")
+    print("3. Done-when commands (run from the project root): each box under ## Done when in LEDGER.md that "
+          "holds a `command` is ticked or unticked from its run")
     ledger = root / LEDGER
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
     boxes = [ln.strip() for ln in sections.get("done when", []) if _BOX.match(ln)]
-    unticked = []
+    unticked, not_run = [], []
     for box in boxes:
         m = _BOX_CMD.search(box)
         if m:
@@ -1513,10 +1686,14 @@ def _cmd_done(root, a):
             key = (command, root.resolve())
             if key not in results:
                 print(f"   running: {command}")
-                results[key] = run_string(root, command, silent_ok=True)
+                # A Done-when check need not be a test command (`test -f x`): no count is needed.
+                results[key] = run_string(root, command, silent_ok=True, need_count=False)
             ok = results[key] == 0
             _set_box(root, box, ok)
-            if not ok:
+            if results[key] == 2:
+                not_run.append(box)
+                unchecked.append(f"Done-when check could not run: {command}")
+            elif not ok:
                 unticked.append(box)
                 alerts.append(f"done: Done-when check failed: {command}")
         elif re.match(r"[-*] \[ \]", box):
@@ -1528,7 +1705,8 @@ def _cmd_done(root, a):
         print("   no '- [ ]' checks under ## Done when")
         failed.append("no Done-when checks written")
     else:
-        print("\n".join(f"   NOT TICKED: {b}" for b in unticked) if unticked else f"   all {len(boxes)} ticked")
+        shown = [f"   NOT TICKED: {b}" for b in unticked] + [f"   NOT CHECKED: {b}" for b in not_run]
+        print("\n".join(shown) if shown else f"   all {len(boxes)} ticked")
         if unticked:
             failed.append(f"{len(unticked)} Done-when box(es) not ticked")
     # Checked after the runs above: a test or Done-when command that rewrites a locked file is caught.
@@ -1550,7 +1728,10 @@ def _cmd_done(root, a):
     if failed or unchecked:
         if alerts:
             _alert(root, *alerts)
-        print("NOT DONE: " + "; ".join(failed + unchecked) + ".")
+        # A problem found is exit 1 even when something else could not be checked; both are named.
+        parts = (["; ".join(failed)] if failed else []) + (
+            ["Could not check: " + "; ".join(unchecked)] if unchecked else [])
+        print("NOT DONE: " + ". ".join(parts) + ".")
         return 1 if failed else 2  # 2: the only failures are checks that could not run
     earlier = load_state(root).get("alerts", [])
     size = diff_size(root, state)
@@ -1610,7 +1791,12 @@ def _cmd_status(root, a):
             _alert(root, *[f"drift: {ln}" for ln in lines])
     if state["base"]:
         try:
-            lines, moved = _git_lines(git_state(root, fetch=not a.no_fetch))
+            st = git_state(root, fetch=not a.no_fetch)
+            lines, moved = _git_lines(st)
+            parts = _git_unchecked(st)
+            if parts:
+                lines.append("could not check: " + "; ".join(parts))
+                unchecked = True
         except SetupError as e:
             lines, moved, unchecked = [str(e)], False, True
         print("Base: " + "\n  ".join(lines))
@@ -1734,6 +1920,9 @@ def build_parser():
     s.add_argument("--accept-count", type=int, metavar="N",
                    help="accept a lower test count on purpose: the run passes only if it counts exactly N, "
                    "N becomes the count to beat, and the drop is logged under ## Claims")
+    s.add_argument("--no-count", action="store_true",
+                   help="not a test command: pass on exit 0 with no test count (printed as UNVERIFIED). "
+                   "Without it, output with no readable test count is 'could not check' (exit 2)")
     s.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command and its arguments, "
                    "unquoted (run -- npm test, not run -- \"npm test\")")
     s.set_defaults(fn=_cmd_run)
