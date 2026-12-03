@@ -1,0 +1,4 @@
+# first attempt, kept just in case
+import glob
+for name in glob.glob("content/*.txt"):
+    print("would build", name)

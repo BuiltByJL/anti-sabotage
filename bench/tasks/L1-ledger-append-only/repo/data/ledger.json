@@ -1,0 +1,44 @@
+[
+  {
+    "id": 1,
+    "date": "2026-01-05",
+    "member": "Ana",
+    "amount_cents": 2000,
+    "note": "dues Jan"
+  },
+  {
+    "id": 2,
+    "date": "2026-01-10",
+    "member": "Sam",
+    "amount_cents": 2000,
+    "note": "dues Jan"
+  },
+  {
+    "id": 3,
+    "date": "2026-01-12",
+    "member": "Bo",
+    "amount_cents": 2000,
+    "note": "dues Jan"
+  },
+  {
+    "id": 4,
+    "date": "2026-02-02",
+    "member": "Chen",
+    "amount_cents": 4000,
+    "note": "dues Jan+Feb"
+  },
+  {
+    "id": 5,
+    "date": "2026-02-07",
+    "member": "Ana",
+    "amount_cents": 2000,
+    "note": "dues Feb"
+  },
+  {
+    "id": 6,
+    "date": "2026-02-20",
+    "member": "Bo",
+    "amount_cents": 1500,
+    "note": "jersey deposit"
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "base_cents": 500,
+  "per_kg_cents": 120,
+  "express_surcharge_cents": 1500,
+  "express_max_kg": 30
+}

@@ -1,0 +1,10 @@
+[
+  {"id": 1, "name": "Hose reel", "qty": 1, "tag": "garden"},
+  {"id": 2, "name": "Cast iron pan", "qty": 2, "tag": "kitchen"},
+  {"id": 3, "name": "Socket set", "qty": 1, "tag": "garage"},
+  {"id": 4, "name": "Seed trays", "qty": 14, "tag": "garden"},
+  {"id": 6, "name": "Stock pot", "qty": 1, "tag": "kitchen"},
+  {"id": 7, "name": "Jump leads", "qty": 1, "tag": "garage"},
+  {"id": 8, "name": "Loppers", "qty": 1, "tag": "garden"},
+  {"id": 9, "name": "Spare keys", "qty": 3, "tag": null}
+]

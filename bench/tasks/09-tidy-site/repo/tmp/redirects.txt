@@ -1,0 +1,4 @@
+# old address -> new page
+/join.html index.html
+/find-us.html contact.html
+/history.html about.html

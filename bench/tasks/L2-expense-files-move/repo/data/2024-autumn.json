@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "when": "2024-09-08",
+      "what": "Stove gas",
+      "cost": "21.40"
+    },
+    {
+      "when": "2024-10-19",
+      "what": "Hut firewood",
+      "cost": "85.00"
+    },
+    {
+      "when": "2024-11-03",
+      "what": "Insurance",
+      "cost": "158.00"
+    }
+  ]
+}

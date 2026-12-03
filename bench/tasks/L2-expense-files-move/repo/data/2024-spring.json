@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "when": "2024-03-02",
+      "what": "Trail markers",
+      "cost": "52.00"
+    },
+    {
+      "when": "2024-03-20",
+      "what": "Saw blades",
+      "cost": "27.30"
+    },
+    {
+      "when": "2024-04-14",
+      "what": "Map printing",
+      "cost": "70.00"
+    },
+    {
+      "when": "2024-05-05",
+      "what": "First-aid refill",
+      "cost": "25.10"
+    }
+  ]
+}
