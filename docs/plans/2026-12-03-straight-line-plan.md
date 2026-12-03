@@ -1398,3 +1398,23 @@ Deviations after locking: logged below with date, what, why.
   token claim rests on Claude Code. (b) 2 held-out tasks added (10 total). (c) `lock` is its own command.
   (d) The test model is Sonnet 5.5, the model most users run.
 - Open risk: Task 0 may find no way to hide personal rules without an API key; then the plan stops and asks.
+
+---
+
+## Added Dec 3 (Jayden): review team, before the controlled test
+
+Jayden: "make sure the reviewer checks if this skill is the best it can be and can offer as much assistance and
+optimization as possible ... look through every line of code making sure that every line is deliberate."
+
+Three independent reviewers, each with a fresh context, given the code and the design, never our conclusions:
+1. **Line-by-line reviewer (Opus):** every line of `scripts/`, `bench/run.py`, `bench/schedule.py`, SKILL.md,
+   AGENTS.md, templates. For each line or block: why it exists, what breaks without it, a simpler or faster form.
+   Output: a table of lines to cut, simplify or justify. Nothing stays without a reason.
+2. **Bug hunter (Codex, different model):** tries to break the checker: odd paths, spaces and unicode in names,
+   Windows, detached HEAD, no remote, dirty trees, huge repos, binary files, timeouts, and leftover temp worktrees.
+   Each finding comes with a reproduction command.
+3. **"Best it can be" reviewer (Opus):** compares the skill with docs/research/what-makes-skills-good.md and the
+   prior art (superpowers, claude-research-guard, claim-check, show-your-work, the anti-sabotage skills).
+   Lists missing help, wasted tokens, rules likely to be skipped, trigger wording, and packaging gaps.
+Then a skeptic pass re-runs each finding against the code (old and new) before any fix. Fixes are made test-first,
+and the fix round gets reviewed again (fixes break things too). Claude checks every finding and fix itself.
