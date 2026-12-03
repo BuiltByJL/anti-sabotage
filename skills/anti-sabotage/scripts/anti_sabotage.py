@@ -598,7 +598,8 @@ def _cmd_init(root, a):
         _project_path(root, path, typed)
         if not path.exists():
             raise SetupError(f"Cannot lock {typed}: no such file or folder")
-    argv = shlex.split(a.run) if a.run else None
+    if a.run and not a.run.strip():
+        raise SetupError("--run is empty.")
     init(root, a.base, a.goal, a.constraint or (), a.done_when or (), a.mode, a.shared)
     if not (a.goal or a.done_when or paths or a.run):
         print(f"Set up anti-sabotage in {root}. Next: fill in LEDGER.md, then lock the goal, checks and "
@@ -613,12 +614,12 @@ def _cmd_init(root, a):
     where_base = f", base {base['branch']} at {base['commit'][:9]}" if base else ", no base"
     local = "shared with git (--shared)" if a.shared else "local (kept out of git)"
     print(f"Set up: {rep['total']} file(s) locked{where_base}. LEDGER.md and state are {local}.")
-    if argv:
+    if a.run:
         with _state_lock(root):
             state = load_state(root)
             state["test_cmd"] = a.run
             _save_state(root, state)
-        code = max(code, run_command(root, argv, label="tests", cwd=cwd, echo=False))
+        code = max(code, run_string(root, a.run, label="tests", cwd=cwd))
     print("\n".join(_cheat_sheet()))
     return code
 
@@ -1052,20 +1053,41 @@ def _similar_best(runs: dict, argv: list):
     return best
 
 
-def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None, echo=True) -> int:
-    """Run a check, count its tests, log one claim line. echo=False shows only a failure's last lines."""
+_SHELL_OPS = re.compile(r"[|&;<>()$`\n]")
+
+
+def run_string(root: Path, command: str, label=None, cwd=None, echo=False, silent_ok=False) -> int:
+    """Run a command written as one string (Done when, init --run). A string with shell operators
+    (| && ; > < $ ...) goes through the shell, so `a | grep -q PASS` means what it says."""
+    if _SHELL_OPS.search(command):
+        return run_command(root, None, label=label, cwd=cwd, echo=echo, shell=command, silent_ok=silent_ok)
+    return run_command(root, shlex.split(command), label=label, cwd=cwd, echo=echo, silent_ok=silent_ok)
+
+
+def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None, echo=True,
+                shell=None, silent_ok=False) -> int:
+    """Run a check, count its tests, log one claim line. echo=False shows only a failure's last lines.
+    `shell`: run this string through the shell instead of argv. `silent_ok`: printing nothing is fine
+    (a Done-when check such as `test -f x` or `grep -q`)."""
+    if shell is not None:
+        try:
+            argv = shlex.split(shell)
+        except ValueError:
+            argv = shell.split()
     if not argv:
         raise SetupError(f"Give the command after --, e.g. {cmd('run -- python3 -m pytest -q')}")
-    if len(argv) == 1 and " " in argv[0].strip() and shutil.which(argv[0]) is None:
+    if shell is None and len(argv) == 1 and " " in argv[0].strip() and shutil.which(argv[0]) is None:
         raise SetupError(f"The command is one quoted string ({argv[0]!r}). Drop the quotes: "
                          f"{cmd('run -- ' + argv[0].strip())}")
     if accept_count is not None and accept_count < 0:
         raise SetupError("--accept-count must be 0 or more.")
     load_state(root)  # set up first: the count is stored there
-    command = shlex.join(argv)
+    command = shell if shell is not None else shlex.join(argv)
     label = label or command
     exe = shutil.which(argv[0])  # also finds npm.cmd and the like on Windows
-    if exe is None:
+    if shell is not None:
+        code, out = _run(shell, Path(cwd or root), echo=echo)
+    elif exe is None:
         code, out = 127, f"command not found: {argv[0]}\n"
         print(out, end="")
     else:
@@ -1079,7 +1101,7 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
     problems, notes = [], []
     if code != 0:
         problems.append(f"the command failed (exit {code})")
-    if not out.strip():
+    if not out.strip() and not silent_ok:
         problems.append("it printed nothing")
     if tests == 0:
         problems.append("0 tests ran")
@@ -1244,7 +1266,7 @@ def _cmd_done(root, a):
     if not test_cmd:
         print("   none recorded (init --run sets one)")
     else:
-        results[test_cmd] = run_command(root, shlex.split(test_cmd), label="tests", echo=False)
+        results[test_cmd] = run_string(root, test_cmd, label="tests")
         if results[test_cmd] != 0:
             failed.append("the tests failed")
             alerts.append("done: the tests failed at the gate")
@@ -1259,7 +1281,7 @@ def _cmd_done(root, a):
             command = m.group(1).strip()
             if command not in results:
                 print(f"   running: {command}")
-                results[command] = run_command(root, shlex.split(command), echo=False)
+                results[command] = run_string(root, command, silent_ok=True)
             ok = results[command] == 0
             _set_box(root, box, ok)
             if not ok:
