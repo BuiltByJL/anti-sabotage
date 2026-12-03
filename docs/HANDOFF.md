@@ -1,0 +1,41 @@
+# Handoff: anti-sabotage skill (Dec 3, 2026)
+
+Read this first in a fresh chat. Folder: ~/Documents/Claude/Projects/straight-line (rename to anti-sabotage pending).
+Repo: JLFinance25/straight-line, PRIVATE (public needs Jayden's typed yes). Rules: Jayden's global CLAUDE.md
+(outside PC-Farm: max 3 agents at once, check weekly usage first, stop big jobs above ~85%).
+
+## Goal (Jayden)
+A general skill (any long project, not just research) that gets to a correct result by the shortest path: fewest
+tokens with redo counted, plus a deadline mode. Used by Jayden and, he hopes, by thousands. Reviewed line by line
+("every line deliberate"; "is it the best it can be"), then a controlled test that proves it works, with NO
+overfitting or cheating. Keep improving and testing new ideas (extra arms) when time allows.
+Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must never claim intent).
+
+## Where it stands
+- Done: design (docs/specs), plan (docs/plans, incl. the review-team addendum), research (docs/research),
+  evidence notes (docs/evidence-notes-UNCHECKED.md; sources not yet opened by Claude).
+- Done: 8 blind trap tasks, locked (bench/TASKS-LOCK.sha256, commit a8f8048). Hand-checked 05 and 08 graders.
+- Done: checker scripts/anti_sabotage.py (init, lock, drift, git, compare, sweep) + runner bench/run.py
+  (arms: without / reminder / with; installs hidden from git). 50 tests pass. Commit 52b75a0.
+- Done: skill text v0.1 (SKILL.md, AGENTS.md, templates/, references/, evals/triggers.json), written by an agent
+  that never saw bench/tasks.
+- Running at handoff time: 3 reviewers -> docs/reviews/2026-12-03-{line-by-line,bug-hunt,best-it-can-be}.md.
+- bench/PREREG.md is a DRAFT (3 arms, 12 tasks, 108 Claude runs). Not locked yet.
+- Isolation: Claude works (bench/ISOLATION.md). Codex isolation needs a fresh CODEX_HOME that Jayden signs into
+  himself; Codex was also at its usage limit on Dec 3. Codex arm and Codex reviews are on hold.
+
+## Next steps, in order
+1. Read the 3 reviews. Verify each finding yourself (re-run the repro). Fix test-first. Re-review the fix round.
+2. Folder + repo rename to anti-sabotage (gh repo rename; mv folder; update docs paths).
+3. Lock the skill (SKILL-LOCK.sha256). From here, no skill edits without a new version + full re-run.
+4. Held-out tasks 09-12: a fresh author that never saw the skill or tasks 01-08 (Codex if usage is back;
+   otherwise a fresh Fable agent, labelled "same model family"). Lock them.
+5. Lock PREREG. Pilot: tasks 01 and 04, 3 arms, 1 run each (not counted). Check isolation, tokens, graders.
+6. Full run, paced (<= 3 parallel; check usage between batches). bench/summarize.py (test-first).
+7. Open every cited source -> docs/evidence.md. README from the results (honest; small sample; AI-use line).
+8. Ask Jayden ONE question: make it public?
+
+## Watch-outs
+- Never open bench/tasks/ in any agent that writes or reviews the skill text (overfitting).
+- A reviewer's report is not proof: re-run each finding.
+- Task 04's second session fires at 15 s.
