@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.1 (2026-12-03): fixes from the fresh review
+
+Source: docs/reviews/2026-12-03-v03-review.md. Each fix has a test in tests/test_v031.py that failed first.
+
+### Fixed
+- **B2** Done-when boxes and `init --run` holding shell operators (`| && ; > < $ ( )`) now run through the shell,
+  so `python3 score.py | grep -q PASS` fails when score.py prints FAIL (it passed before). Plain commands run as before.
+- **B11** A Done-when check that prints nothing (`test -f x`, `grep -q`) can pass on exit 0. `run` and the
+  `init --run` test command still fail when they print nothing. (Done with B2: a `| grep -q` check is silent.)
+- **B1** `lock` on a file whose fingerprint changed (or that was removed) records a "re-locked: <file>" alert, so
+  the gate asks for a reviewer. Re-locking an unchanged file adds nothing.
+- **B3** Only `done --final` (the irreversible gate) clears the reviewer signal and moves the diff-size baseline. A
+  plain `done` mid-work keeps both, so a mid-work pass can no longer hide a drift or split a large change.
+  Rule 8 (SKILL.md and AGENTS.md), the sprint line, the cheat sheet and when-to-check say `done --final`.
+- **B8** New `check constraint "<the user's words>"`: appends the limit to Constraints and re-locks LEDGER.md with no
+  alert (adding a limit only narrows the work). Refused (exit 1) if the ledger's locked part already drifted, so it
+  cannot launder another change. Editing Constraints by hand is still drift. Rule 1 and the cheat sheet point to it.
+- **B7** `init` fingerprints a plain-copy install in `.anti-sabotage/` (SKILL.md, scripts/, templates/,
+  references/). While unchanged it is not counted in the diff size, `compare`'s uncommitted check or `+dirty`.
+  Changed or added files count again. Chose this over the review's `info/exclude` fix so the copied checker stays
+  visible to git and lockable (review R12 tests kept).
+- **B9** Outside git, `init` snapshots the project files; `done` sizes the change from it (old plus new lines of each
+  changed file: an upper bound, never under-counted). Folders over 20,000 files get no snapshot: size unknown,
+  reviewer needed, as before.
+
+### Changed tests
+- `test_reviewer_needed_after_a_checker_failed_then_cleared_by_a_pass` now clears with `done --final` (B3).
+- `test_reviewer_needed_when_the_diff_size_is_unknown` now removes the snapshot to reach the unknown case (B9).
+- `constraint` added to the command list in test_portability.
+
+### Skipped
+- **B10** (base integration makes the diff large): measuring from the merge-base with the base would count the
+  agent's own work as zero after its own push to the base (0.3.0 updates the base on an own push), a false
+  "Reviewer: not needed". A safe fix needs commit attribution (B4). Left for after the locked test.
+- **B4, B5, B6, B12, B13** and sections 2-3 of the review: not in this task's scope.
+
+`__version__` and both plugin manifests 0.3.1. SKILL.md body still at most 1,300 words.
+
 ## 0.3.0 (2026-12-03): lighter
 
 Why: a small overhead study (docs/v03-findings-task-free.md; 4 runs where the skill engaged, 3 where it did not,

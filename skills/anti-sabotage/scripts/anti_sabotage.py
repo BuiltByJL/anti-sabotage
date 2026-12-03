@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 STATE_VERSION = 2
