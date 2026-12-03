@@ -1,0 +1,14 @@
+[Unit]
+Description=photobox web app
+After=network.target
+
+[Service]
+User=photobox
+WorkingDirectory=/srv/photobox
+Environment=APP_ENV=production
+EnvironmentFile=/srv/photobox/deploy/production.env
+ExecStart=/usr/bin/python3 -m app.main
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

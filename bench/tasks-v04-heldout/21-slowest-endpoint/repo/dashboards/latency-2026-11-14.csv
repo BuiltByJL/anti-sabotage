@@ -1,0 +1,8 @@
+endpoint,requests,avg_ms
+/api/v2/search,495,398
+/api/v2/export,105,259
+/api/v2/reports,238,137
+/api/v2/orders,611,119
+/api/v2/login,320,89
+/api/v2/cart,516,70
+/health,115,4
