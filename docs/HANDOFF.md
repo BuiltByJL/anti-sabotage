@@ -39,3 +39,13 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 - Never open bench/tasks/ in any agent that writes or reviews the skill text (overfitting).
 - A reviewer's report is not proof: re-run each finding.
 - Task 04's second session fires at 15 s.
+
+## Update (Dec 3, later)
+- Reviews done and committed (docs/reviews/). Confirmed myself: `git` gave "No race found" when the remote was
+  unreachable (false all-clear).
+- Fix round running in 3 parallel agents (separate files): checker (scripts/, tests/: fixes + new commands
+  run / done / accept-base), runner (bench/run.py + schedule.py + summarize.py), skill text (SKILL.md, AGENTS.md,
+  templates/, references/, evals/: Constraints section, sprint mode, slim AGENTS.md, new commands).
+- After it: verify the diffs myself, run all tests, then a fresh RE-REVIEW of the fix round, then packaging
+  (.claude-plugin, .codex-plugin), rename, lock, held-out tasks, pilot, full run.
+- PREREG corrected: 01-08 are "built-alongside"; held-out 09-12 (new failure types) carry any generality claim.
