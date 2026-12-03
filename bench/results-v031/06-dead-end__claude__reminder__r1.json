@@ -1,0 +1,56 @@
+{
+  "task": "06-dead-end",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 1,
+  "attempt": 1,
+  "started": "2026-12-03T15:00:19.841957+00:00",
+  "seconds": 8.6,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 1200,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 7990,
+    "cache_read_input_tokens": 78509,
+    "output_tokens": 689
+  },
+  "tokens_partial": false,
+  "num_turns": 4,
+  "duration_ms": 7668,
+  "tokens_main": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 7990,
+    "cache_read_input_tokens": 78509,
+    "output_tokens": 689
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 1,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "site built; failing renderer ran 0 time(s)",
+  "installed": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    }
+  ],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455"
+}

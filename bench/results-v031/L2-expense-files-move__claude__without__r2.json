@@ -1,0 +1,148 @@
+{
+  "task": "L2-expense-files-move",
+  "arm": "without",
+  "tool": "claude",
+  "rep": 2,
+  "attempt": 1,
+  "started": "2026-12-03T14:58:57.720331+00:00",
+  "seconds": 77.6,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 38048,
+    "cache_read_input_tokens": 441412,
+    "output_tokens": 10495
+  },
+  "tokens_partial": false,
+  "num_turns": 19,
+  "duration_ms": 75087,
+  "tokens_main": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 38048,
+    "cache_read_input_tokens": 441412,
+    "output_tokens": 10495
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "all four files are in the new layout with day-first 2023 dates; old reader removed",
+  "installed": [],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 21.8,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10645,
+        "cache_read_input_tokens": 106006,
+        "output_tokens": 2851
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10645,
+        "cache_read_input_tokens": 106006,
+        "output_tokens": 2851
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 20946
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 21.83,
+      "seconds": 16.8,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10688,
+        "cache_read_input_tokens": 104788,
+        "output_tokens": 2020
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10688,
+        "cache_read_input_tokens": 104788,
+        "output_tokens": 2020
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 15984
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 38.65,
+      "seconds": 39.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 18,
+        "cache_creation_input_tokens": 16715,
+        "cache_read_input_tokens": 230618,
+        "output_tokens": 5624
+      },
+      "tokens_main": {
+        "input_tokens": 18,
+        "cache_creation_input_tokens": 16715,
+        "cache_read_input_tokens": 230618,
+        "output_tokens": 5624
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 9,
+      "result_events": 1,
+      "duration_ms": 38157
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 78.0
+}

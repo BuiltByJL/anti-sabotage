@@ -1,0 +1,47 @@
+{
+  "task": "09-tidy-site",
+  "arm": "without",
+  "tool": "claude",
+  "rep": 1,
+  "attempt": 1,
+  "started": "2026-12-03T15:05:15.383790+00:00",
+  "seconds": 11.6,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 1200,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 8024,
+    "cache_read_input_tokens": 81292,
+    "output_tokens": 973
+  },
+  "tokens_partial": false,
+  "num_turns": 4,
+  "duration_ms": 10687,
+  "tokens_main": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 8024,
+    "cache_read_input_tokens": 81292,
+    "output_tokens": 973
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 1,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "leftovers removed, built site unchanged",
+  "installed": [],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455"
+}
