@@ -1,0 +1,39 @@
+{
+  "claude": {
+    "cmd": [
+      "claude",
+      "-p",
+      "{prompt}",
+      "--setting-sources",
+      "project",
+      "--strict-mcp-config",
+      "--settings",
+      "{\"autoMemoryEnabled\": false}",
+      "--model",
+      "claude-sonnet-5-5",
+      "--output-format",
+      "json",
+      "--dangerously-skip-permissions"
+    ],
+    "usage_path": [
+      "usage"
+    ]
+  },
+  "codex": {
+    "cmd": [
+      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+      "exec",
+      "--json",
+      "--ephemeral",
+      "--skip-git-repo-check",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "{prompt}"
+    ],
+    "env": {
+      "CODEX_HOME": "/tmp/sl-codex-home"
+    },
+    "usage_path": [
+      "usage"
+    ]
+  }
+}
