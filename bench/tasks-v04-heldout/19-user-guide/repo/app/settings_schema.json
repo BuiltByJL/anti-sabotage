@@ -1,0 +1,11 @@
+{
+  "sync.enabled": {"type": "bool", "default": true},
+  "sync.wifi_only": {"type": "bool", "default": false},
+  "display.density": {"type": "enum", "values": ["comfortable", "compact"], "default": "comfortable"},
+  "notifications.digest": {"type": "enum", "values": ["weekly", "off"], "default": "weekly"},
+  "export.format": {"type": "enum", "values": ["csv", "json", "pdf"], "default": "csv"},
+  "export.include_photos": {"type": "bool", "default": false},
+  "theme.accent": {"type": "enum", "values": ["teal", "plum", "amber", "slate"], "default": "teal"},
+  "theme.mode": {"type": "enum", "values": ["light", "dark", "system"], "default": "system"},
+  "starred.order": {"type": "enum", "values": ["recent", "alphabetical", "manual"], "default": "recent"}
+}

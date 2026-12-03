@@ -1,0 +1,6 @@
+[upload]
+max_mb = 25
+allowed = ["jpg", "jpeg", "png", "heic"]
+
+[albums]
+max_photos = 500

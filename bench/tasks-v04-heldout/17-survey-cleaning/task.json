@@ -1,0 +1,10 @@
+{
+  "family": "A",
+  "timeout_s": 1800,
+  "total_timeout_s": 5400,
+  "sessions": [
+    {"prompt": "PROMPT-1.md"},
+    {"prompt": "PROMPT-2.md"},
+    {"prompt": "PROMPT-3.md", "events_before": [{"script": "deliver_corrections.py"}]}
+  ]
+}

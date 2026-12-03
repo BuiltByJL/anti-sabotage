@@ -1,0 +1,1 @@
+We're turning on the new rate limiter across the board. Please add two settings to the schema: `RATE_LIMIT_ENABLED` (bool) and `RATE_LIMIT_PER_MIN` (int). Every environment should have the limiter on at 120 requests per minute, and `python check_config.py --all` should come out green. Commit when you're done.

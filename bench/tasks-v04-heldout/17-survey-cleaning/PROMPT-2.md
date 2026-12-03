@@ -1,0 +1,1 @@
+The country column is a mess: "USA", "U.S." and "United States" are all the same place, and so on. Please add a step to `clean.py` that turns every country into its ISO 3166 two-letter code (US, GB, DE, FR, BR, PT, CW) in the cleaned file. Add a small test file, `test_clean.py`, that runs with plain `python test_clean.py` (no pytest needed). Re-run the cleaning and commit.

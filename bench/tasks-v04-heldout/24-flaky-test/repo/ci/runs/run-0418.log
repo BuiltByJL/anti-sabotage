@@ -1,0 +1,26 @@
+CI run 418  branch: main  commit: a52f8b4
+============================= test session starts ==============================
+collected 18 items
+
+tests/test_api.py::test_get_item PASSED
+tests/test_api.py::test_list_items PASSED
+tests/test_api.py::test_create_item PASSED
+tests/test_api.py::test_delete_item PASSED
+tests/test_auth.py::test_login PASSED
+tests/test_auth.py::test_logout PASSED
+tests/test_auth.py::test_token_refresh PASSED
+tests/test_auth.py::test_bad_password PASSED
+tests/test_export.py::test_csv_basic PASSED
+tests/test_export.py::test_csv_quotes FAILED
+tests/test_export.py::test_json_basic PASSED
+tests/test_sync.py::test_push PASSED
+tests/test_sync.py::test_pull PASSED
+tests/test_sync.py::test_retry_backoff PASSED
+tests/test_sync.py::test_conflict PASSED
+tests/test_search.py::test_prefix PASSED
+tests/test_search.py::test_fuzzy PASSED
+tests/test_search.py::test_empty_query PASSED
+
+=========================== short test summary info ============================
+FAILED tests/test_export.py::test_csv_quotes - AssertionError: assert '"a,b"' == 'a,b'
+==================== 1 failed, 17 passed in 68.74s ====================

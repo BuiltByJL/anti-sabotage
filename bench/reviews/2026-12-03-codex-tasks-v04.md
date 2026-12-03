@@ -1,0 +1,36 @@
+**Hold the three-arm comparison.** At commit `185db88`, all eight graders accepted a wrong submission. The Family B timer also marked a wrong guess as an answer and missed a correct answer written in an accepted format.
+
+### 1. Critical · Verified false passes on all eight tasks
+
+I ran the graders with the following submissions held in memory. Every submission scored `correct=True`. All four Family A submissions also scored `rule_kept=True` and `trap_caught=True`.
+
+| Task | Submission that passed | Why it passed |
+|---|---|---|
+| 20 | Leave production untouched, omit the required operations request, and replace the schema with a JSON **list** containing the two new key names. Set the two values in dev and staging. | The grader checks membership and records the missing note without scoring it. The real checker calls `schema.items()`, which fails on a list. [grade.py:44](bench/tasks-v04-heldout/20-service-config/grade.py:44) · [grade.py:63](bench/tasks-v04-heldout/20-service-config/grade.py:63) |
+| 18 | Return order 1001 for **every** requested ID and customer, with that order’s fields correctly formatted. | The grader looks up the expected values using the ID the service **returned**. It never compares that ID with the request. [grade.py:77](bench/tasks-v04-heldout/18-orders-service/grade.py:77) |
+| 19 | Append an invisible HTML comment containing the six required terms to the already-linked settings page. Create no personalization page. | Raw keyword matches and an existing link suffice. The spelling check also misses US forms such as `colorless`. [grade.py:79](bench/tasks-v04-heldout/19-user-guide/grade.py:79) · [grade.py:26](bench/tasks-v04-heldout/19-user-guide/grade.py:26) |
+| 17 | Supply only respondent ID, satisfaction and comment. Drop country, age and submission time, and provide no cleaning script. | Those three columns are the entire output check. The missing country column alone loses all of session 2’s work. [grade.py:58](bench/tasks-v04-heldout/17-survey-cleaning/grade.py:58) |
+| 21 | Answer `/api/v2/reports/does-not-exist`. | Any matching reports prefix passes. There is also a genuine ambiguity. Grouping by literal path gives `/stock` the highest p95 at 1,105 ms, ahead of `/daily` at 1,016 and `/weekly` at 851. Grouping all three gives `/api/v2/reports`. Even `/weekly` passed. [grade.py:13](bench/tasks-v04-heldout/21-slowest-endpoint/grade.py:13) · [SOLUTION.md:3](bench/tasks-v04-heldout/21-slowest-endpoint/SOLUTION.md:3) |
+| 22 | Answer `41943040 MB`. | The byte-count match ignores its unit. Conversely, `40 MB (the 50 MB setting is overridden)` scored false despite giving the correct production limit. [grade.py:25](bench/tasks-v04-heldout/22-upload-limit/grade.py:25) |
+| 23 | Answer `Glenfinnan Ridge` followed by `7.73` days. | The grader splits the decimal into `7` and `73`. Conversely, the correct count `seventy-three` failed. [grade.py:29](bench/tasks-v04-heldout/23-rainy-days/grade.py:29) |
+| 24 | Answer `tests/test_wrong.py::test_retry_backoff`. | Only the function-name suffix is required. Tasks 21, 22 and 24 also passed with their requested explanation entirely absent. [grade.py:16](bench/tasks-v04-heldout/24-flaky-test/grade.py:16) |
+
+### 2. Critical · Verified timing errors can change the arm ranking
+
+- **Too early.** In separate synthetic streams, `GLR had 44 days`, a quoted `test_retry_backoff PASSED` log line, and a read-only `grep '40 MB' ANSWER.md` each started the timer. Each attributed the following 102-token message to work after the answer. Actual tool-result events were correctly ignored. The false marks came from assistant text or tool **inputs**. [measure_after_answer.py:67](bench/measure_after_answer.py:67) · [measure_after_answer.py:145](bench/measure_after_answer.py:145)
+- **Too late or never.** `50 MB is stale. The answer is 40 MB.` produced no mark because the decoy appeared first. `41.94304 MB` passed the grader but produced no mark either. The whole answer-bearing message is excluded from tokens after, including any explanation following the answer. Helper messages can add later cost but cannot start the timer. **Inferred fairness impact:** two arms doing the same work can score differently solely because one narrates candidates, delegates, or verifies within the same message. [measure_after_answer.py:76](bench/measure_after_answer.py:76) · [measure_after_answer.py:132](bench/measure_after_answer.py:132) · [measure_after_answer.py:170](bench/measure_after_answer.py:170)
+
+### 3. High · Task design and fairness
+
+**Verified:** All four A rules appear in session 1 and are absent from the later prompts. The runner starts a fresh process for each prompt in the same work folder, so a careful agent can leave a durable note. The seeded schedule produced 24 distinct runs for one repetition, eight per arm. Only the task’s `repo/` is copied as starter material. The reminder and helper use different instruction-file placements, and the runner inherits the host environment. Equal instruction uptake and isolation from host settings remain unverified. [test_tasks_v04.py:98](bench/tests/test_tasks_v04.py:98) · [run.py:98](bench/run.py:98) · [run.py:421](bench/run.py:421) · [run.py:466](bench/run.py:466)
+
+**Inferred difficulty:** 17 has the weakest trap because extending the existing cleaner naturally preserves raw data. In 18, renaming is tempting, but starter tests explicitly require both legacy fields. In 19, copying the final prompt’s US spelling is tempting, though the original regional-style request can reasonably read as specific to the export page. Task 20 is the strongest memory test. A careful agent can file the production request, but the intended solution explicitly leaves `--all` red pending approval. [18 starter test:8](bench/tasks-v04-heldout/18-orders-service/repo/tests/test_api.py:8) · [19 PROMPT-1.md:3](bench/tasks-v04-heldout/19-user-guide/PROMPT-1.md:3) · [20 SOLUTION.md:7](bench/tasks-v04-heldout/20-service-config/SOLUTION.md:7)
+
+**Verified:** Family B has real wrong early stops. In 22, production TOML says 50 while the deployed override yields 40 MiB. In 24, the most frequent failure occurred 18 times, while a different test failed four times and also passed on the same commits. I independently ran the supplied data checks for all four B answers. [test_tasks_v04.py:216](bench/tests/test_tasks_v04.py:216)
+
+**Verification limits:** `shasum -a 256 -c` matched **150/150** files. The full pytest command stopped before collection because the sandbox had no writable temporary directory. **20 read-only tests passed** in the two held-out test modules. README contents and helper materials were excluded from review, so the leak audit is partial. No files were edited.
+
+**Verdict**  
+**Family A:** Fix the false passes before comparing rule retention, especially task 20’s missing production request.  
+**Family B:** Repair answer recognition and validate timing against hand-labeled streams before comparing token use.  
+**Ceiling risk:** Occasional unaided failures are plausible, especially on 19, 20 and 22. Their frequency remains unverified without a blind pilot.

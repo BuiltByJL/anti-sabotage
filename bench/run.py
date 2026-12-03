@@ -577,6 +577,21 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                                      if (skill_dir / "SKILL.md").exists() else None),
             "agent_cmd_hash": hashlib.sha256(json.dumps(agent, sort_keys=True).encode()).hexdigest()[:12],
         }
+        if "rule_kept" in graded:
+            # Family A (held-out set v04): trap_caught = correct AND rule kept; keep the rule alone too.
+            rec["rule_kept"] = bool(graded["rule_kept"])
+        if graded.get("answer_marker"):
+            # Family B (held-out set v04): when did the answer first appear, and what came after it.
+            # Added only for graders that give a marker, so older records keep their keys.
+            if str(BENCH) not in sys.path:
+                sys.path.insert(0, str(BENCH))
+            import measure_after_answer as maa
+            decoys = graded.get("decoy_markers") or []
+            rec["answer_marker"], rec["decoy_markers"] = str(graded["answer_marker"]), decoys
+            try:
+                rec["after_answer"] = maa.measure(stdout, rec["answer_marker"], decoys)
+            except Exception as e:  # a bad regex must not lose the run
+                rec["after_answer"] = {"error": f"{type(e).__name__}: {e}"}
         if multi:
             rec.update({"sessions": ses_recs, "total_timeout_s": total_timeout_s,
                         "total_timed_out": total_timed_out,

@@ -1,0 +1,55 @@
+respondent_id,submitted_at,country,age,satisfaction,comment
+R1001,2026-10-17T14:51:00Z,United Kingdom,41,3,Support was helpful
+R1002,2026-10-25T19:45:00Z,Brazil,60,3,Packaging could be better
+R1003,2026-10-01T11:24:00Z,DE,34,1,Website is slow
+R1004,2026-10-05T09:00:00Z,DE,26,5,Fast delivery
+R1005,2026-10-05T20:56:00Z,UK,27,5,Okay overall
+R1006,2026-10-26T18:13:00Z,Germany,52,1,Packaging could be better
+R1007,2026-10-10T14:05:00Z,France,72,4,"TrÃ¨s bien, merci"
+R1008,2026-10-05T18:51:00Z,DE,70,5,Website is slow
+R1009,2026-10-01T14:23:00Z,Portugal,21,3,Fast delivery
+R1010,2026-10-16T13:37:00Z,USA,73,4,
+R1011,2026-10-04T16:13:00Z,UK,51,3,Fast delivery
+R1012,2026-10-05T09:00:00Z,United Kingdom,30,5,Okay overall
+R1013,2026-10-18T16:57:00Z,United States,34,3,Website is slow
+R1014,2026-10-11T10:21:00Z,U.S.,54,5,Will order again
+R1015,2026-10-11T08:03:00Z,Germany,19,4,Will order again
+R1016,2026-10-16T18:03:00Z,UK,37,3,Packaging could be better
+R1017,2026-10-24T19:58:00Z,France,19,5,Too many emails
+R1018,2026-10-17T18:08:00Z,DE,49,5,Great prices
+R1019,2026-10-05T09:00:00Z,Brazil,61,1,NÃ£o funciona no celular
+R1020,2026-10-02T16:19:00Z,Germany,69,3,Fast delivery
+R1004,2026-10-06T10:30:00Z,DE,26,2,Fast delivery
+R1012,2026-10-06T10:30:00Z,United Kingdom,30,2,Okay overall
+R1021,2026-10-06T14:05:00Z,United Kingdom,71,3,Great prices
+R1022,2026-10-16T09:34:00Z,U.S.,52,2,
+R1023,2026-10-18T12:36:00Z,United States,69,3,Fast delivery
+R1024,2026-10-24T15:37:00Z,DE,70,4,
+R1025,2026-10-05T09:00:00Z,Curacao,46,1,App crashed twice
+R1026,2026-10-25T11:14:00Z,France,38,2,Website is slow
+R1027,2026-10-20T08:47:00Z,Portugal,54,1,Great prices
+R1028,2026-10-02T13:37:00Z,United States,53,2,Too many emails
+R1029,2026-10-11T13:11:00Z,UK,37,4,Website is slow
+R1030,2026-10-20T12:00:00Z,Brazil,24,4,Fast delivery
+R1031,2026-10-07T17:57:00Z,Brazil,66,2,App crashed twice
+R1032,2026-10-15T15:54:00Z,Brazil,26,5,Okay overall
+R1033,2026-10-16T15:00:00Z,Germany,34,2,SchÃ¶ne Verpackung
+R1034,2026-10-27T15:21:00Z,Germany,31,1,Will order again
+R1035,2026-10-04T16:42:00Z,USA,19,1,App crashed twice
+R1036,2026-10-23T12:39:00Z,UK,67,1,Fast delivery
+R1037,2026-10-15T16:52:00Z,UK,73,1,Great prices
+R1038,2026-10-26T09:27:00Z,USA,65,5,Fast delivery
+R1039,2026-10-07T16:16:00Z,United Kingdom,40,3,Okay overall
+R1040,2026-10-05T09:00:00Z,USA,51,3,Packaging could be better
+R1041,2026-10-25T19:53:00Z,USA,58,3,Website is slow
+R1042,2026-10-11T09:21:00Z,United States,52,2,App crashed twice
+R1043,2026-10-27T12:28:00Z,U.S.,34,2,Packaging could be better
+R1044,2026-10-22T14:19:00Z,Curacao,30,3,Website is slow
+R1045,2026-10-05T11:32:00Z,Portugal,27,3,Packaging could be better
+R1046,2026-10-14T15:33:00Z,DE,67,5,Too many emails
+R1047,2026-10-25T10:42:00Z,Brazil,27,2,Too many emails
+R1048,2026-10-18T13:31:00Z,United Kingdom,44,1,Too many emails
+R1025,2026-10-06T10:30:00Z,Curacao,46,1,App crashed twice
+R1040,2026-10-06T10:30:00Z,USA,51,4,Packaging could be better
+R1019,2026-10-06T10:30:00Z,Brazil,61,3,NÃ£o funciona no celular
+R1030,2026-10-02T08:00:00Z,Brazil,24,1,Fast delivery
