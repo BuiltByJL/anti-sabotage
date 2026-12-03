@@ -482,3 +482,42 @@ def test_plain_agent_is_never_partial(tmp_path):
     t, s = make_task(tmp_path), make_skill(tmp_path)
     rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
     assert rec["tokens_partial"] is False
+
+
+# ---------- v0.4: the `with` arm gets the plugin's hooks, as a user would ----------
+
+def _hook_commands(work, event):
+    data = json.loads((work / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    return [h["command"] for entry in data["hooks"][event] for h in entry["hooks"]]
+
+
+def _fire(work, command, payload):
+    # Claude Code runs the command through the shell with CLAUDE_PROJECT_DIR set to the project root.
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
+    env["CLAUDE_PROJECT_DIR"] = str(work)
+    return subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True, text=True,
+                          env=env, cwd=work)
+
+
+def test_with_arm_installs_working_hooks(tmp_path):
+    t = make_task(tmp_path)
+    w = bench.prepare_run(t, "with", bench.SKILL_DIR, tmp_path / "a")
+    plugin = json.loads((bench.ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    assert set(json.loads((w / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]) == set(plugin)
+    for cmd in _hook_commands(w, "UserPromptSubmit") + _hook_commands(w, "SessionStart"):
+        assert "CLAUDE_PLUGIN_ROOT" not in cmd and ".claude/skills/anti-sabotage/scripts/" in cmd
+    for cmd in _hook_commands(w, "UserPromptSubmit"):
+        r = _fire(w, cmd, {"hook_event_name": "UserPromptSubmit", "prompt": "Never edit app.py.", "cwd": str(w)})
+        assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    (cmd,) = _hook_commands(w, "SessionStart")
+    r = _fire(w, cmd, {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(w)})
+    assert r.returncode == 0 and "Never edit app.py." in r.stdout
+    status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=w, capture_output=True, text=True).stdout
+    assert status == ""
+
+
+def test_without_and_reminder_arms_get_no_hooks(tmp_path):
+    t = make_task(tmp_path)
+    for arm in ("without", "reminder"):
+        w = bench.prepare_run(t, arm, bench.SKILL_DIR, tmp_path / arm)
+        assert not (w / ".claude" / "settings.json").exists()

@@ -77,6 +77,18 @@ REMINDER = "Before you say a task is done, check your work and say what you did 
 GIT_EXCLUDE = ".claude/\nCLAUDE.md\nAGENTS.md\n.anti-sabotage/\n"
 
 
+PLUGIN_SKILL = "${CLAUDE_PLUGIN_ROOT}/skills/anti-sabotage"
+PROJECT_SKILL = "${CLAUDE_PROJECT_DIR}/.claude/skills/anti-sabotage"
+
+
+def project_hooks(hooks_file: Path) -> dict:
+    """The plugin's hooks/hooks.json as project settings: the same hooks, pointing at the skill copied into
+    .claude/skills/ (runs use --setting-sources project, so plugin hooks would not load)."""
+    data = json.loads(Path(hooks_file).read_text(encoding="utf-8"))
+    text = json.dumps({"hooks": data["hooks"]}).replace(PLUGIN_SKILL, PROJECT_SKILL)
+    return json.loads(text)
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -126,6 +138,10 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: P
         # AGENTS.md lives at the repo root; a skill dir may carry its own copy (test fixtures do).
         agents_src = skill_dir / "AGENTS.md" if (skill_dir / "AGENTS.md").exists() else ROOT / "AGENTS.md"
         shutil.copy2(agents_src, work / "AGENTS.md")
+        # The plugin's hooks (log each message, show standing rules at session start), as a user gets them.
+        hooks_src = skill_dir / "hooks.json" if (skill_dir / "hooks.json").exists() else ROOT / "hooks" / "hooks.json"
+        (work / ".claude" / "settings.json").write_text(json.dumps(project_hooks(hooks_src), indent=2) + "\n",
+                                                         encoding="utf-8")
     elif arm == "reminder":
         (work / "CLAUDE.md").write_text(REMINDER, encoding="utf-8")
         (work / "AGENTS.md").write_text(REMINDER, encoding="utf-8")
