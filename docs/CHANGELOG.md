@@ -10,7 +10,7 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   `UserPromptSubmit` appends each user message with a UTC timestamp to `.anti-sabotage/requests.md` and prints
   nothing. `SessionStart` (every source) prints the sentences of past messages that read as standing rules
   (never / always / don't / must / from now on / for all the work / every time / keep it ...), dated, newest last,
-  repeats shown once, questions and code lines skipped, capped at 25 lines and 1,600 characters (about 400 tokens),
+  repeats shown once, code lines skipped (questions are not: see the fourth review below), capped at 25 lines and 1,600 characters (about 400 tokens),
   with a line saying how many older ones are not shown. Nothing when there are none. Any error: prints nothing,
   exits 0, so a hook never blocks or fails a session. Both log files are added to `.git/info/exclude`.
 - **`check rules`** lists the rules; `rules add "<words>"` adds one by hand; `rules drop <number or text>
@@ -69,6 +69,12 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   "do you", "are we", "don't you"). Leaning toward showing: "You always use pytest, right?" now shows as a rule.
   Two tests changed to this agreed design: the lifting message is no longer hidden, and "You always use pytest?"
   is no longer required to be hidden.
+- Fourth review (FAIL, fixed with tests first): the question test hid real orders ("Do this every time, ok?",
+  "When you push, always run tests first, ok?", "Can you never push to main?"). Three tries at telling questions from
+  orders by pattern each broke other cases, so that approach is dropped (logged as a dead end): every sentence
+  with a rule word now shows, "?" or not. The cost is that questions like "Do you always use pytest?" can appear in
+  the list; no rule is lost to the question test. This replaces the question rules in the rounds above. Three tests
+  that required questions to be hidden were rewritten to the new design, as the user approved.
 - Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
   sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
   to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout).

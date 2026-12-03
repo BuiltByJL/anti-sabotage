@@ -71,12 +71,10 @@ def test_common_rule_phrasings_are_caught(tmp_path):
         assert r in out, r
 
 
-def test_questions_are_not_rules_and_duplicates_show_once(tmp_path):
-    say(tmp_path, "Do you always use pytest?")
+def test_duplicates_show_once(tmp_path):
     say(tmp_path, "Never push to main.")
     say(tmp_path, "never push to main.")
     out = start(tmp_path)
-    assert "Do you always" not in out
     assert out.lower().count("never push to main") == 1
 
 
@@ -272,11 +270,7 @@ def test_dropping_a_short_rule_keeps_longer_rules_that_contain_it(tmp_path):
     assert "Never push to main." in out and "Never use xml." in out and "Never push.\n" not in out
 
 
-def test_questions_in_many_forms_are_not_rules(tmp_path):
-    for q in ["Don't you always use pytest?", "Aren't we always using pytest?", "Shouldn't we never push?",
-              "So do you always use pytest?", "Also, do you always run lint?"]:
-        say(tmp_path, q)
-    assert start(tmp_path) == ""
+def test_tagged_orders_are_rules(tmp_path):
     say(tmp_path, "Never delete the db, ok?")
     say(tmp_path, "Always run lint first, right?")
     out = start(tmp_path)
@@ -306,10 +300,21 @@ def test_orders_ending_in_a_question_mark_are_rules(tmp_path):
         assert o in out, o
 
 
-def test_plain_questions_are_still_not_rules(tmp_path):
-    for q in ["Do you always use pytest?", "Did we ever push to main? We never did.",
-              "Can you make sure the tests pass?", "Why do we always use tabs?", "Isn't it always slow?"]:
-        say(tmp_path, q)
+def test_every_sentence_with_a_rule_word_shows_even_a_question(tmp_path):
+    # Fourth review, approved design: never try to tell a question from an order. A stray question in the list
+    # costs little; a lost rule is a false all-clear.
+    lines = ["Do this every time, ok?", "Do the lint check before every push, always, ok?",
+             "Do your work on a branch, never on main, ok?", "Have the tests always pass before you push, ok?",
+             "When you push, always run tests first, ok?", "Where possible, always use pytest, ok?",
+             "Can you never push to main?", "Will you always run tests before pushing?",
+             "Don't you ever push to main?", "Do you always use pytest?", "Why do we always use tabs?"]
+    for ln in lines:
+        say(tmp_path, ln)
     out = start(tmp_path)
-    assert "Do you always" not in out and "Can you" not in out and "Why do" not in out and "Isn't" not in out
-    assert "We never did." in out  # a statement after the question is still read
+    for ln in lines:
+        assert ln in out, ln
+
+
+def test_a_sentence_without_a_rule_word_still_does_not_show(tmp_path):
+    say(tmp_path, "What does this function do? Is it slow?")
+    assert start(tmp_path) == ""

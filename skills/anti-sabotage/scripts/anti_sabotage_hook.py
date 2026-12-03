@@ -43,16 +43,6 @@ _RULE = re.compile(
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _CODE_LINE = re.compile(r"^\s*(//|/\*|#!)|[{}]\s*$")  # code outside a ``` fence; bullets and indents are not code
 _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
-# A "?" sentence with a rule word is shown unless it plainly starts like a question: a question word, or a
-# helping verb before a subject ("do you", "are we", "don't you"). Losing a rule costs more than showing a question.
-_QUESTION_START = re.compile(
-    r"^(?:(?:so|also|and|but|ok|okay|well|hey|then)\b,?\s+)?"
-    r"(?:(?:what|why|how|when|where|which|who)\b"
-    r"|(?:do|does|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has|had|am|"
-    r"don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|can'?t|couldn'?t|shouldn'?t|wouldn'?t|"
-    r"won'?t|haven'?t|hasn'?t)\s+(?:you|we|i|they|it|he|she|this|that|these|those|there|the|my|our|your)\b"
-    r"(?!\s+dare\b))",
-    re.IGNORECASE)
 
 
 def _now() -> str:
@@ -137,8 +127,9 @@ def rule_sentences(text: str) -> list:
         line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", _TAG.sub("", line)).strip()
         for s in _SENTENCE_END.split(line):
             s = s.strip()
-            question = s.endswith("?") and _QUESTION_START.match(s)  # "Never delete it, ok?" is a rule
-            if len(s.split()) >= 2 and not question and _RULE.search(s):
+            # No question filter: telling "Do this every time, ok?" from a question by pattern failed three times.
+            # A stray question in the list costs little; a lost rule is a false all-clear.
+            if len(s.split()) >= 2 and _RULE.search(s):
                 out.append(s)
     return out
 
