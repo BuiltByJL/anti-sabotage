@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "anti_sabotage.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "anti-sabotage" / "scripts" / "anti_sabotage.py"
 sys.path.insert(0, str(SCRIPT.parent))
 
 

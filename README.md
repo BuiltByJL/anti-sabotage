@@ -70,7 +70,7 @@ plainly. If the skill lost on something, it says so here.]
 
 Say "use anti-sabotage" at the start of a long project, or let it trigger by itself: before a merge, push or
 submit, when a helper says "done", when a metric or test is about to change, or when the same error keeps coming
-back. The full rules are in [SKILL.md](SKILL.md).
+back. The full rules are in [SKILL.md](skills/anti-sabotage/SKILL.md).
 
 ## What it doesn't do
 

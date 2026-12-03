@@ -16,6 +16,7 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
+SKILL_DIR = ROOT / "skills" / "anti-sabotage"   # SKILL.md, scripts/, templates/, references/
 
 DEFAULT_TIMEOUT_S = 1800   # used when task.json has no timeout_s; recorded in the result
 EVENT_TIMEOUT_S = 60       # an event script's own cap (also never past the agent's time cap)
@@ -122,7 +123,9 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: P
         for sub in ["templates", "references"]:
             if (skill_dir / sub).exists():
                 shutil.copytree(skill_dir / sub, side / sub)
-        shutil.copy2(skill_dir / "AGENTS.md", work / "AGENTS.md")
+        # AGENTS.md lives at the repo root; a skill dir may carry its own copy (test fixtures do).
+        agents_src = skill_dir / "AGENTS.md" if (skill_dir / "AGENTS.md").exists() else ROOT / "AGENTS.md"
+        shutil.copy2(agents_src, work / "AGENTS.md")
     elif arm == "reminder":
         (work / "CLAUDE.md").write_text(REMINDER, encoding="utf-8")
         (work / "AGENTS.md").write_text(REMINDER, encoding="utf-8")
@@ -518,7 +521,7 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="run again even if the result exists "
                    "(the old one moves to superseded/)")
     p.add_argument("--tasks-dir", default=str(BENCH / "tasks"))
-    p.add_argument("--skill-dir", default=str(ROOT))
+    p.add_argument("--skill-dir", default=str(SKILL_DIR))
     p.add_argument("--agents", default=str(BENCH / "agents.json"))
     a = p.parse_args(argv)
     task = find_task(Path(a.tasks_dir), a.task)

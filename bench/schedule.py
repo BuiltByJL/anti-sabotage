@@ -85,7 +85,7 @@ def main(argv=None):
     p.add_argument("--parallel", type=int, default=1, help="at most this many runs at once")
     p.add_argument("--out", default=str(bench.BENCH / "results"))
     p.add_argument("--tasks-dir", default=str(bench.BENCH / "tasks"))
-    p.add_argument("--skill-dir", default=str(bench.ROOT))
+    p.add_argument("--skill-dir", default=str(bench.SKILL_DIR))
     p.add_argument("--agents", default=str(bench.BENCH / "agents.json"))
     a = p.parse_args(argv)
     arms = _csv(a.arms)
