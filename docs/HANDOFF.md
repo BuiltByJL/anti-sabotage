@@ -14,7 +14,7 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 ## Where it stands
 - Done: design (docs/specs), plan (docs/plans, incl. the review-team addendum), research (docs/research),
   evidence notes (docs/evidence-notes-UNCHECKED.md; sources not yet opened by Claude).
-- Done: 8 blind trap tasks, locked (bench/TASKS-LOCK.sha256, commit a8f8048). Hand-checked 05 and 08 graders.
+- Done: 8 trap tasks (author never saw skill text; but the skill writer read the trap TYPES in spec §8, so they are "built-alongside", not blind), locked (bench/TASKS-LOCK.sha256, commit a8f8048). Hand-checked 05 and 08 graders.
 - Done: checker scripts/anti_sabotage.py (init, lock, drift, git, compare, sweep) + runner bench/run.py
   (arms: without / reminder / with; installs hidden from git). 50 tests pass. Commit 52b75a0.
 - Done: skill text v0.1 (SKILL.md, AGENTS.md, templates/, references/, evals/triggers.json), written by an agent
@@ -28,7 +28,7 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 1. Read the 3 reviews. Verify each finding yourself (re-run the repro). Fix test-first. Re-review the fix round.
 2. Folder + repo rename to anti-sabotage (gh repo rename; mv folder; update docs paths).
 3. Lock the skill (SKILL-LOCK.sha256). From here, no skill edits without a new version + full re-run.
-4. Held-out tasks 09-12: a fresh author that never saw the skill or tasks 01-08 (Codex if usage is back;
+4. Held-out tasks 09-12 (the REAL overfitting test): failure types NOT in spec §8; a fresh author that never saw the skill, the spec or tasks 01-08 (Codex if usage is back;
    otherwise a fresh Fable agent, labelled "same model family"). Lock them.
 5. Lock PREREG. Pilot: tasks 01 and 04, 3 arms, 1 run each (not counted). Check isolation, tokens, graders.
 6. Full run, paced (<= 3 parallel; check usage between batches). bench/summarize.py (test-first).

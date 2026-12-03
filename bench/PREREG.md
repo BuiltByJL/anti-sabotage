@@ -13,10 +13,14 @@ one-line reminder?
 
 ## Anti-overfitting rules
 1. Tasks 01–08 were written and locked (bench/TASKS-LOCK.sha256, commit a8f8048) by an author who never saw any
-   skill text. The skill text was written by a different agent that was forbidden to open bench/tasks/.
-2. Held-out tasks 09–12 are written by a different model (Codex) AFTER the skill text is locked
-   (SKILL-LOCK.sha256), from a failure list that does not mention our tasks. Results are reported separately for
-   01–08 ("built-alongside") and 09–12 ("held-out"). A generalisation claim needs the held-out set to agree.
+   skill text. The skill text was written by a different agent that never opened bench/tasks/, BUT it read the
+   design doc, whose section 8 lists the 8 trap TYPES. So 01–08 are "built-alongside", not blind: the skill was
+   written knowing these failure types. (Caught by the Dec 3 "best it can be" review.)
+2. Held-out tasks 09–12 are the real overfitting test. They are written by an author who never sees the skill
+   text, the design doc or tasks 01–08, from failure types that are NOT in design section 8 (drawn from the public
+   evidence: e.g. ignoring a stated constraint, scope overreach, fabricated API or dependency, stale
+   environment/process not reloaded, exit 0 with zero tests). Results are reported separately for 01–08 and 09–12.
+   Any claim that the skill "works in general" must rest on 09–12.
 3. No tuning of the skill between counted runs. Any skill change after the lock starts a NEW version, and every
    task is re-run for that version; results of versions are never mixed.
 4. Graders are deterministic scripts outside the agent's folder. No AI grading.
