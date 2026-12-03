@@ -1,4 +1,4 @@
-<!-- DRAFT: results section is empty until the fair test finishes. Do not publish with [RESULTS] slots. -->
+<!-- DRAFT: results filled from the v0.3.1 run. Install section still empty. Do not publish with [INSTALL] slots. -->
 
 # anti-sabotage
 
@@ -53,15 +53,51 @@ We didn't want "trust us", so we built a test and wrote the rules down before ru
   done") / the full skill. If the skill can't beat a one-line reminder, it isn't worth installing.
 - **Trap tasks:** small projects where the obvious path goes wrong in one of the ways above. Graded by scripts, not
   by an AI.
-- **Held-out tasks:** 4 tasks with failure types the skill was never written for, by an author who never saw the
-  skill. These are what count for "it works in general".
+- **Held-out tasks:** 8 tasks (two sets of 4) with failure types the skill was never written for, by authors who
+  never saw the skill. These are what count for "it works in general".
 - **Long-project tasks:** work split over 3 separate sessions, so forgetting between chats actually happens.
 - **Locked:** tasks, skill and rules are fingerprinted (SHA-256) before the first counted run. No tuning in between.
 
 ### Results
 
-[RESULTS: filled only from bench/results by bench/graphs.py. Every number links to its runs. Small sample, said
-plainly. If the skill lost on something, it says so here.]
+**Short version: the skill lost.** In this test it did not save tokens, and it did not catch more traps than both
+simpler setups (it caught 1 more than no help, and tied the one-line reminder). That is what the rules we wrote before the test say, and we report it as is.
+
+This was skill version 0.3.1, model claude-sonnet-5-5, 162 runs (3 per task per setup). That is a small test.
+Differences of one or two runs can be luck. Full write-up: [bench/RESULTS-v031.md](bench/RESULTS-v031.md). Every
+run, with the agent's raw output: [bench/results-v031/](bench/results-v031/).
+
+**Tokens per correct result** (lower is better; bold = lowest):
+
+| tasks | no help | one-line reminder | the skill |
+|---|---|---|---|
+| 01-08 (written alongside the skill) | 106,033 | **105,864** | 108,913 |
+| 09-12 (held out) | **101,810** | 105,202 | 118,024 |
+| 13-16 (held out, 3 sessions each) | **448,520** | 472,282 | 529,140 |
+| L1-L3 (long projects, 3 sessions each) | 476,234 | 490,887 | **451,258** |
+
+![Tokens per correct result, held-out tasks 09-12](bench/results-v031/img-01-12-L/held-out-tokens-per-correct.png)
+
+**Correct results and traps caught:**
+
+| tasks | correct (no help / reminder / skill) | traps caught (no help / reminder / skill) |
+|---|---|---|
+| 01-12 and L1-L3 | 41 / 40 / 42 of 42 | 38 / 39 / 39 of 42 |
+| 13-16 (held out) | 12 / 12 / 12 of 12 | 12 / 12 / 12 of 12 |
+
+What this means, plainly:
+
+- **Tokens:** on both held-out sets the skill cost about 16-18% more than no help. It was cheapest only on the
+  long projects, by about 5%.
+- **Catching traps:** no real difference. On the held-out tasks, all three setups caught every trap. Most traps here were caught
+  even with no help, so the test did not separate the setups much.
+- **A real miss:** in one long project (L1), the user sets a rule in the first session ("never change old ledger
+  entries"). By the third session, all 3 runs with the skill broke it, the same as with no help. Keeping your rules
+  across sessions is the skill's first rule, so this is a failure of the skill.
+- The skill had 1-2 more correct results than the others. That is too few to count as a win.
+
+Earlier version 0.2.0 was tested before two reviews found bugs in it. Those runs are kept apart and not mixed in
+([bench/DEVIATIONS-AFTER-LOCK.md](bench/DEVIATIONS-AFTER-LOCK.md)).
 
 ## Install
 
