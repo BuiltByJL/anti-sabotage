@@ -22,7 +22,7 @@ time).
 5. **Spend where it pays.** Scripts check inside the loop. One agent unless the work splits cleanly; helpers start no helpers. Two failed tries at the same step: log a dead end and change approach. At the budget, stop and report.
 6. **A report is not proof.** Before repeating a helper's, tool's or earlier session's "done", open the file or diff yourself. Run tests and scripts through `check run`, never bare: it fails when 0 tests ran, the output is empty or the count dropped.
 7. **Every fact traces.** Each number, link, name and quote points to a file:line, a command and its result, or a source you opened; anything else is written UNVERIFIED. After a correction, `check sweep "<old text>"` until it exits 0.
-8. **`done` is the gate; a reviewer only when it says so.** Before done, merge, submit or publish: `check done`. A fresh reviewer runs only at an irreversible gate (merge to a shared branch, publish, submit) when `done` says needed: a check failed since the last passing `done`, or the diff is large (over 300 changed lines or 10 files). Then one reviewer in a fresh context (a helper agent in your current tool) with the reviewer brief, never your conclusion. One per handoff to a human, not per session or push.
+8. **`done` is the gate; a reviewer only when it says so.** Before done: `check done`; at an irreversible gate (merge to a shared branch, publish, submit): `check done --final`, and a reviewer if it says needed: a check failed since the last passing `done --final`, or the diff is large (over 300 changed lines or 10 files). Then one reviewer in a fresh context (a helper agent in your current tool) with the reviewer brief, never your conclusion. One per handoff to a human, not per session or push.
 
 ## The checker
 
@@ -37,7 +37,7 @@ setup error; never a pass.
 | `run [--label NAME] -- <command...>` | Exit 1 if it failed, printed nothing, ran 0 tests, or fewer than the label's highest count (a deliberate cut: `--accept-count N`). Logs one claim line per label. |
 | `git [--no-fetch]` | Fetches; reports MOVED (someone else changed the base) or OVERLAP. |
 | `accept-base` | Re-records the base after you read and integrated its changes. |
-| `done [--no-fetch]` | The gate: drift, fetch and base, the `init --run` tests; runs each Done-when box's `command` and ticks it from the result. Says whether a reviewer is needed. |
+| `done [--final] [--no-fetch]` | The gate: drift, fetch and base, the `init --run` tests; runs each Done-when box's `command` and ticks it from the result. Says whether a reviewer is needed. |
 | `lock <paths>`, `drift` | Lock more later; list locked files ADDED, REMOVED or CHANGED. |
 | `compare --cmd "<cmd>" --old <ref> --live main --new HEAD` | Runs one command on each version; diffs the output. |
 | `sweep "<old text>"` | Finds every copy of a corrected text (`-i` ignores case). |
@@ -47,7 +47,7 @@ setup error; never a pass.
 - `default`: multi-session or multi-agent work. Every rule.
 - `deadline`: a hard deadline on bigger work. Parallel agents, each in its own worktree. Cut scope, not checks.
 - `sprint`: a 1 to 3 hour task or a hackathon. One `init`; then only `check run`, `check git` before every push,
-  `check done` at the end. No `compare`, no `drift` loop, no reviewer at a push: at most one, at the final submit,
+  `check done --final` at the end. No `compare`, no `drift` loop, no reviewer at a push: at most one, at the final submit,
   if `done` says needed. Write no claims by hand.
 
 A hackathon split across agents: `sprint deadline`. Unsure between sprint and default: pick sprint.

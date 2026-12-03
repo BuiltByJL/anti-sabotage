@@ -94,3 +94,34 @@ def test_b1_relocking_an_unchanged_file_is_not_an_alert(repo):
     assert run_script("lock", "tests", cwd=repo).returncode == 0
     r = run_script("done", "--no-fetch", cwd=repo)
     assert "Reviewer: not needed" in r.stdout, r.stdout
+
+
+# ---------- B3: a plain `done` mid-work does not clear the reviewer signal ----------
+
+def test_b3_plain_done_keeps_the_alert_until_the_final_gate(repo):
+    _gate(repo)
+    with open(repo / "tests" / "test_x.py", "a") as f:
+        f.write("# x\n")
+    run_script("drift", cwd=repo)
+    git(repo, "checkout", "tests/test_x.py")
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert "Reviewer: needed" in r.stdout, r.stdout
+    r = run_script("done", "--no-fetch", cwd=repo)  # mid-work pass: must not clear it
+    assert "Reviewer: needed" in r.stdout and "drift" in r.stdout, r.stdout
+    r = run_script("done", "--final", "--no-fetch", cwd=repo)
+    assert r.returncode == 0 and "Reviewer: needed" in r.stdout, r.stdout
+    r = run_script("done", "--no-fetch", cwd=repo)  # after the final gate: cleared
+    assert "Reviewer: not needed" in r.stdout, r.stdout
+
+
+def test_b3_plain_done_does_not_move_the_size_baseline(repo):
+    _gate(repo)
+    (repo / "a.py").write_text("x = 1\n" * 200)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "a")
+    assert "Reviewer: not needed" in run_script("done", "--no-fetch", cwd=repo).stdout
+    (repo / "b.py").write_text("x = 1\n" * 200)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "b")
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert "Reviewer: needed" in r.stdout and "large diff" in r.stdout, r.stdout

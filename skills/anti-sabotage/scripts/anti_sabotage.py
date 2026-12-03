@@ -590,7 +590,7 @@ def _cheat_sheet() -> list:
     return [where(),
             "Test:  check run -- <command>   (never bare: fails on 0 tests or a dropped count)",
             "Push or merge: check git first (fetches); if the base moved, integrate and re-test first.",
-            "Gate (done, merge, submit): check done   (fetch + base + drift + tests + Done when)",
+            "Gate: check done; at a merge, submit or publish: check done --final",
             "Reviewer: only at an irreversible gate, and only if `done` says needed.",
             "New session: check status.   Corrected a fact: check sweep \"<old text>\"",
             "User adds a limit: copy it into LEDGER.md Constraints in their words; ask before touching it."]
@@ -1329,8 +1329,12 @@ def _cmd_done(root, a):
     else:
         print(f"Reviewer: not needed (no check failed; diff {size[0]} lines in {size[1]} files). "
               f"`done` is the gate. Brief, if the user asks for a review: {brief}")
+    if not getattr(a, "final", False):
+        print("Not the final gate, so the reviewer signal is kept. At the irreversible gate (merge to a shared "
+              f"branch, publish, submit, hand-off) run {short('done --final')}.")
+        return 0
     head = git(root, "rev-parse", "HEAD", check=False)
-    with _state_lock(root):  # the pass clears the alerts (reported above); the next gate measures from here
+    with _state_lock(root):  # a final pass clears the alerts (reported above); the next gate measures from here
         st = load_state(root)
         st["alerts"] = []
         if head:
@@ -1437,6 +1441,9 @@ def build_parser():
     s = sub.add_parser("done", help="the gate: drift, base, tests, Done when, Open, and whether a reviewer is needed")
     s.add_argument("--no-fetch", action="store_true",
                    help="don't fetch first; checks the last fetched copy of the base, which may be old")
+    s.add_argument("--final", action="store_true",
+                   help="this is the irreversible gate (merge, publish, submit, hand-off): a pass clears the "
+                        "reviewer signal and the next gate measures the diff from here")
     s.set_defaults(fn=_cmd_done)
     s = sub.add_parser("status", help="session start in one call: drift, base, Goal, Constraints, Open, "
                        "Dead ends, Handoff")

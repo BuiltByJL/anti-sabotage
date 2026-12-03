@@ -204,10 +204,10 @@ def test_reviewer_needed_after_a_checker_failed_then_cleared_by_a_pass(repo):
     (repo / "goal.md").write_text("goal v2\n")
     assert run_script("drift", cwd=repo).returncode == 1
     sl.lock(repo, ["goal.md"])  # re-locked after logging why
-    r = run_script("done", cwd=repo)
+    r = run_script("done", "--final", cwd=repo)  # 0.3.1 (B3): only a final pass clears the signal
     assert r.returncode == 0, r.stdout
     assert "Reviewer: needed" in r.stdout and "goal.md" in r.stdout
-    assert "Reviewer: not needed" in run_script("done", cwd=repo).stdout  # cleared by the pass
+    assert "Reviewer: not needed" in run_script("done", cwd=repo).stdout  # cleared by the final pass
 
 
 def test_a_plain_failing_test_during_work_does_not_force_a_review(repo):

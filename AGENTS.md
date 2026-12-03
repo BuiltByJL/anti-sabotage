@@ -17,7 +17,7 @@ work that spans sessions, agents or worktrees, and before a merge, push, submit,
 (`--constraint` and `--done-when` repeat). It prints a short cheat sheet. LEDGER.md and the state stay local
 (not committed or pushed) unless the user asks (`--shared`).
 **Each session start:** `check status`. **Short task or hackathon (`sprint`):** then only `check run`, `check git`
-before every push, and `check done` at the final submit; no `compare`, no `drift` loop, at most one reviewer.
+before every push, and `check done --final` at the final submit; no `compare`, no `drift` loop, at most one reviewer.
 
 1. **Keep the user's limits.** Copy every limit the user gives (what not to change, scope, tools, style, deadlines) into Constraints in LEDGER.md, in their exact words, as soon as it is given. Re-read Constraints before each gate. A change that touches one needs the user's yes first.
 2. **Freeze the target.** Lock the goal, Done when, tests, scorer, metric and data split at the start. If a check reports drift, stop: log what changed, why, and who approved it. A new goal or metric needs the user's yes; run it beside the old one and report both.
@@ -26,7 +26,7 @@ before every push, and `check done` at the final submit; no `compare`, no `drift
 5. **Spend where it pays.** Scripts check inside the loop. One agent unless the work splits cleanly; helpers start no helpers. Two failed tries at the same step: log a dead end and change approach. At the budget, stop and report.
 6. **A report is not proof.** Before repeating a helper's, tool's or earlier session's "done", open the file or diff yourself. Run tests and scripts through `check run`, never bare: it fails when 0 tests ran, the output is empty or the count dropped.
 7. **Every fact traces.** Each number, link, name and quote points to a file:line, a command and its result, or a source you opened; anything else is written UNVERIFIED. After a correction, `check sweep "<old text>"` until it exits 0.
-8. **`done` is the gate; a reviewer only when it says so.** Before done, merge, submit or publish: `check done`. A fresh reviewer runs only at an irreversible gate (merge to a shared branch, publish, submit) when `done` says needed: a check failed since the last passing `done`, or the diff is large (over 300 changed lines or 10 files). Then one reviewer in a fresh context (a helper agent in your current tool) with the reviewer brief, never your conclusion. One per handoff to a human, not per session or push.
+8. **`done` is the gate; a reviewer only when it says so.** Before done: `check done`; at an irreversible gate (merge to a shared branch, publish, submit): `check done --final`, and a reviewer if it says needed: a check failed since the last passing `done --final`, or the diff is large (over 300 changed lines or 10 files). Then one reviewer in a fresh context (a helper agent in your current tool) with the reviewer brief, never your conclusion. One per handoff to a human, not per session or push.
 
 Other commands: `accept-base`, `lock`, `drift`, `compare`, `sweep`; `check <command> --help` lists flags. Reviewer
 brief: `.anti-sabotage/templates/reviewer-brief.md`.
