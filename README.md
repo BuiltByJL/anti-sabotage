@@ -1,3 +1,92 @@
-# straight-line
+<!-- DRAFT: results section is empty until the fair test finishes. Do not publish with [RESULTS] slots. -->
 
-Work in progress. Not ready for use.
+# anti-sabotage
+
+**Your AI teammate is fast. anti-sabotage makes sure it's right.**
+
+![Without vs with anti-sabotage](docs/img/hero.png)
+
+## The problem, in one minute
+
+Picture a teammate who is fast, eager and never tired, and who sometimes:
+
+- says **"done!"** when the tests never actually ran,
+- **fixes one bug and quietly breaks another**,
+- **forgets the rule you agreed on yesterday**, because it's a new chat today,
+- **works from an old copy** while someone else changed the main branch, then overwrites their work.
+
+That's an AI coding agent on a long project. It isn't out to get you. It just loses track, and it sounds just as
+sure when it's wrong. You find out later, after you've built on the bad result, and the redo costs you hours and
+tokens.
+
+This isn't rare. In a study of 20,574 real coding-agent sessions, when things went wrong, the agent broke an
+explicit rule from the developer **38% of the time** and misreported the state of its own work **23% of the time**
+([arXiv 2605.29442](https://arxiv.org/abs/2605.29442)).
+
+## What anti-sabotage does
+
+It's a checklist your agent runs for itself, in three steps:
+
+![How it works](docs/img/how-it-works.png)
+
+1. **Start right.** Write down the goal, your limits and what "done" means, in your own words. Lock the tests, the
+   scorer and the data so they can't drift without anyone noticing.
+2. **Cheap checks while it works.** Small scripts, not extra AI calls: did a locked file change? Did main move under
+   you? Did the fix change anything you didn't mean? Did the tests actually run, and did their count drop?
+3. **One gate at the end.** Before you merge, submit or publish: one fresh reviewer that gets the brief, not the
+   agent's own story.
+
+The goal is the **shortest path to a correct result**: fewest total tokens once you count the redo. Most checks are
+free scripts, and a model reviews only once. There's a **sprint mode** for hackathons and a **deadline mode** when
+clock time matters more than tokens.
+
+It works for code, research, data work and sourced writing. It needs nothing besides the tool you already use: no
+second AI, no account, no server. (Python 3.10+, standard library only.)
+
+## Does it work? A fair test
+
+We didn't want "trust us", so we built a test and wrote the rules down before running it
+([bench/PREREG.md](bench/PREREG.md)).
+
+- **Three setups, same model, same tasks:** nothing added / a one-line reminder ("check your work before you say
+  done") / the full skill. If the skill can't beat a one-line reminder, it isn't worth installing.
+- **Trap tasks:** small projects where the obvious path goes wrong in one of the ways above. Graded by scripts, not
+  by an AI.
+- **Held-out tasks:** 4 tasks with failure types the skill was never written for, by an author who never saw the
+  skill. These are what count for "it works in general".
+- **Long-project tasks:** work split over 3 separate sessions, so forgetting between chats actually happens.
+- **Locked:** tasks, skill and rules are fingerprinted (SHA-256) before the first counted run. No tuning in between.
+
+### Results
+
+[RESULTS: filled only from bench/results by bench/graphs.py. Every number links to its runs. Small sample, said
+plainly. If the skill lost on something, it says so here.]
+
+## Install
+
+[INSTALL: added with packaging (Claude Code plugin, `npx skills add`, plain copy for Codex/Cursor via AGENTS.md).]
+
+## Use
+
+Say "use anti-sabotage" at the start of a long project, or let it trigger by itself: before a merge, push or
+submit, when a helper says "done", when a metric or test is about to change, or when the same error keeps coming
+back. The full rules are in [SKILL.md](SKILL.md).
+
+## What it doesn't do
+
+It doesn't make the model smarter, stop it from refusing tasks, or guarantee a correct answer. It catches the
+quiet, expensive mistakes early, and it describes what happened, never why.
+
+## Related work
+
+Other tools check "done" claims too: [show-your-work](https://github.com/dheerajjha/show-your-work),
+[claim-check](https://github.com/bhumik154/claim-check),
+[make-no-mistakes](https://github.com/momomuchu/make-no-mistakes),
+[claude-research-guard](https://github.com/eliseorobles/claude-research-guard) (research projects). anti-sabotage
+aims at any long project and adds git race checks, old/live/new fix comparison and token budgets. Sources for every
+claim here: [docs/evidence.md](docs/evidence.md).
+
+## How this was made
+
+Built by Jayden Ling, a high-school senior, with help from Claude (Anthropic): design, code, review and the test
+were done with AI agents and checked by hand. MIT license.
