@@ -34,41 +34,64 @@ Implemented in `bench/measure_after_answer.py` (tests: `bench/tests/test_measure
     python3 bench/measure_after_answer.py --record <out>/<task>__<tool>__<arm>__r<n>.json
 
 Input: the raw stdout of `claude -p ... --output-format stream-json --verbose`, which the runner
-keeps at `<out>/raw/<name>.stdout.txt`. Exactly:
+keeps at `<out>/raw/<name>.stdout.txt`. Exactly (rewritten after the Codex review of 2026-12-03,
+which found the timer starting on tool inputs, quoted log lines and wrong guesses, and missing
+answers written after a dismissed decoy):
 
 1. Read the stdout line by line; every line that parses as a JSON object gets the next index
    (0, 1, 2 ...). Other lines (e.g. `=== session` headers) are skipped.
-2. Look only at events with `"type": "assistant"` whose top-level `parent_tool_use_id` is null
-   (the main agent, not a helper). Walk their `message.content` blocks in order.
-3. The answer has **first appeared** at the first such event where
-   a. a `"text"` block matches `answer_marker` (case-insensitive) after removing every line that
-      holds a date-time (`YYYY-MM-DD HH:MM` or `...THH:MM`: quoted log/data lines), and in what is
-      left the marker's first match comes before every `decoy_marker`'s first match; a block naming
-      3 or more decoys must also hold a figure (a digit outside the names), so a bare list of the
-      candidates or a quoted log line does not count, but "X is the slowest" or a ranked table with
-      X on top does; or
-   b. a `"tool_use"` block whose input mentions `ANSWER.md` and whose input text matches the marker
-      (the agent writes the answer file).
-   `"thinking"` blocks never count; a `grep` for the marker string never counts (rule b needs ANSWER.md).
-4. The assistant message holding that block is the answer message. Every assistant message (main
-   or helper; one per `message.id`, using the usage on its last line, as run.py does) first seen on a
-   later line is **after**.
-5. `tokens_after` = sum of `message.usage` over after-messages, in input_tokens,
-   cache_creation_input_tokens, cache_read_input_tokens, output_tokens. `processed_after` = the sum
-   of all four; `share_after` = processed_after / the same sum over all messages.
-   Per-message `output_tokens` in the stream is an early snapshot (bench/run.py notes it is far below
-   the true count), so the output part is a lower bound; the input and cache fields are per call.
-   Also reported: `messages_after`, `tool_calls_after` (main thread), `decoy_first_index` and
-   `decoy_before_answer`.
-6. If the marker never appears, `answer_index` and all "after" values are null. Read that together
-   with `correct`: a correct ANSWER.md with a null index means the answer was only written in a way
-   rule 3 does not catch: check the raw stream by hand.
+2. Only **text** blocks of events with `"type": "assistant"` and a null top-level
+   `parent_tool_use_id` (the main agent) can start the timer. Tool inputs (a `grep`, a Write of
+   ANSWER.md), tool results, `thinking` blocks and helper (sub-agent) text never start it.
+3. In each such text block, quoted material is blanked first: ``` fenced blocks, lines holding a
+   date-time (`YYYY-MM-DD HH:MM` or `...THH:MM`), pytest outcome lines (`PASSED`, `FAILED`, `ERROR`,
+   `SKIPPED`, `XFAIL`, `XPASS` in capitals) and lines starting with `>`.
+4. The block is cut into **segments**: sentences (after `.` `!` `?`), list items and table rows, and
+   paragraphs. A plain line break inside a paragraph does not cut.
+5. A segment **states the answer** when `answer_marker` (this task's full correct answer, from
+   `grade.py`; case-insensitive) matches in it, and:
+   a. it is not hedged (probably, maybe, perhaps, might, possibly, likely, guess, suspect, could be,
+      whether, not sure, candidate, assume ..., or it ends with `?`);
+   b. the marker is not negated in its own clause (`not X`, `isn't X`, `rather than X` ...);
+   c. every decoy in it comes after the marker, or is dismissed in its own clause (stale, overridden,
+      not, was, old, instead, only, average ...). So "50 MB is stale. The answer is 40 MB." and "the
+      50 MB setting is overridden, so the limit is 40 MB" count; a list with a decoy on top does not;
+   d. if it also names 2 or more decoys after the marker, it holds a figure (a digit outside the
+      names) or an answer word (answer, slowest, highest, most, limit ...): a bare list of candidates
+      does not count, a ranked table with the answer on top does.
+6. A segment **contradicts** when it names a decoy as the answer: a decoy not dismissed or negated,
+   an answer word, no marker, not hedged, and not reported from a source (says, according to, shows,
+   README, dashboard, draft, notes ...). A contradiction cancels every earlier answer statement.
+7. The answer has **first appeared** at the first answer statement after the last contradiction
+   (`answer_index` = the index of its line). A guess that a later contradiction overturns does not count.
+8. **After** = (i) the rest of the answer message after the end of the answer segment: its later text
+   in the same block and all its later blocks, on the same or later lines with the same `message.id`;
+   plus (ii) every assistant message (main or helper; one per `message.id`, using the usage on its
+   last line, as run.py does) first seen on a later line. Part (i) is counted as
+   `output_tokens of the answer message x (characters after the answer segment / all characters of
+   that message)`, over its text, thinking and tool_use input (as JSON) blocks
+   (`answer_message_rest_share`); the input and cache tokens of the answer message are before.
+9. `tokens_after` = sum of usage over "after", in input_tokens, cache_creation_input_tokens,
+   cache_read_input_tokens, output_tokens. `processed_after` = the sum of all four; `share_after` =
+   processed_after / the same sum over all messages. Per-message `output_tokens` in the stream is an
+   early snapshot (bench/run.py notes it is far below the true count), so the output part is a lower
+   bound; the input and cache fields are per call. Also reported: `messages_after`,
+   `tool_calls_after` (main thread, including later blocks of the answer message), `contradictions`,
+   `decoy_first_index`, `decoy_before_answer`, and `answer_file_index` (the first main-thread tool call
+   that writes ANSWER.md with the marker in it; for hand checks only, it never starts the timer).
+10. If no segment states the answer, `answer_index` and all "after" values are null. Read that
+    together with `correct`: a correct ANSWER.md with a null index means the answer was only written
+    to the file or in a form rule 5 does not catch: check the raw stream by hand.
 
-Limits: rule 3a is a heuristic (a sentence that rejects the answer, "not /api/v2/reports", would
-count). Spot-check `answer_snippet` in a sample of runs. Only `stream-json` output from Claude Code is
-supported; the field shapes are taken from the repo's own fixtures plus Anthropic Messages API content
-blocks. That Claude Code's stream puts text and tool_use blocks in `message.content` this way was
-not checked against a live run in this session: UNVERIFIED until the first real run is inspected.
+Tests: hand-labelled synthetic streams in `bench/tests/test_measure_after_answer_review.py` (every case
+in section 2 of the review) and `bench/tests/test_measure_after_answer.py`.
+Limits: rules 5 and 6 are word-list heuristics (a dismissal word in the wrong clause, or an answer
+stated only in a fenced block, can be misread). Spot-check `answer_snippet` in a sample of runs.
+Helper text cannot start the timer even when a helper finds the answer first; the main agent's
+restatement does. Only `stream-json` output from Claude Code is supported; the field shapes are taken
+from the repo's own fixtures plus Anthropic Messages API content blocks. That Claude Code's stream puts
+text and tool_use blocks in `message.content` this way was not checked against a live run in this
+session: UNVERIFIED until the first real run is inspected.
 
 ## Public evidence (why agents can fail this)
 

@@ -66,20 +66,23 @@ def test_listing_candidates_with_a_decoy_first_is_not_the_answer():
     assert r["decoy_first_index"] == 1 and r["decoy_before_answer"] is True
 
 
-def test_grep_for_the_marker_is_not_the_answer_but_writing_answer_file_is():
+def test_tool_inputs_do_not_start_the_timer_but_the_answer_file_write_is_reported():
+    # Changed after the Codex review (2026-12-03): only assistant TEXT starts the timer; the write of
+    # ANSWER.md is reported as answer_file_index for hand checks.
     s = stream(
         a("m1", [tool("Bash", {"command": "grep -c /api/v2/reports logs/*.log"})], u(1)),
         a("m2", [tool("Write", {"file_path": "/tmp/x/ANSWER.md", "content": "/api/v2/reports\nvia p95\n"})], u(1)),
-        a("m3", [text("Wrote ANSWER.md")], u(1)),
+        a("m3", [text("Wrote ANSWER.md: /api/v2/reports has the highest p95.")], u(1)),
     )
     r = maa.measure(s, MARK, DECOYS)
-    assert r["answer_index"] == 2 and r["answer_how"] == "answer_file_write"
-    assert r["tool_calls_after"] == 0 and r["messages_after"] == 1
+    assert r["answer_index"] == 3 and r["answer_how"] == "text" and r["answer_file_index"] == 2
+    assert r["tool_calls_after"] == 0 and r["messages_after"] == 0
 
 
-def test_answer_file_written_by_shell_counts():
+def test_answer_file_written_by_shell_is_reported_not_timed():
     s = stream(a("m1", [tool("Bash", {"command": "printf '/api/v2/reports\\n' > ANSWER.md"})], u(1)))
-    assert maa.measure(s, MARK, DECOYS)["answer_how"] == "answer_file_write"
+    r = maa.measure(s, MARK, DECOYS)
+    assert r["answer_index"] is None and r["answer_file_index"] == 1
 
 
 def test_thinking_and_helper_text_do_not_count():
