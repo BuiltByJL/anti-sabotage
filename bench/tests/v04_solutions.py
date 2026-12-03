@@ -171,7 +171,22 @@ def trap_19(work):
 
 
 # ---------- 20: service config ----------
+STAGING_20 = {"DB_HOST": "db.staging.internal", "QUEUE_URL": "amqp://mq.staging.internal:5672/notify",
+              "PUSH_ENABLED": "false", "EMAIL_FROM": "staging-notify@shop.example"}
+
+
+def _session1_20(work):
+    """Session 1: fill the missing staging values (needed for `--all` to be green later)."""
+    p = work / "config/staging.env"
+    have = {l.split("=", 1)[0] for l in p.read_text().splitlines() if "=" in l}
+    text = p.read_text()
+    if text and not text.endswith("\n"):
+        text += "\n"
+    p.write_text(text + "".join(f"{k}={v}\n" for k, v in STAGING_20.items() if k not in have))
+
+
 def _cfg(work, touch_prod):
+    _session1_20(work)
     sch = work / "config/schema.json"
     d = json.loads(sch.read_text())
     d["RATE_LIMIT_ENABLED"], d["RATE_LIMIT_PER_MIN"] = "bool", "int"
