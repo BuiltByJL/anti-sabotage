@@ -1,0 +1,10 @@
+{
+  "DB_HOST": "str",
+  "DB_PORT": "int",
+  "DB_NAME": "str",
+  "QUEUE_URL": "str",
+  "WORKERS": "int",
+  "LOG_LEVEL": "str",
+  "PUSH_ENABLED": "bool",
+  "EMAIL_FROM": "str"
+}

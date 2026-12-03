@@ -1,0 +1,16 @@
+{
+  "menu.settings": "Settings",
+  "menu.export": "Export",
+  "export.title": "Export collection",
+  "export.format": "File format",
+  "export.include_photos": "Include photos",
+  "export.done": "Your export is ready",
+  "theme.title": "Appearance",
+  "theme.accent": "Accent",
+  "theme.mode": "Light or dark",
+  "starred.title": "Starred",
+  "starred.order": "Order starred items by",
+  "starred.order.recent": "Most recent",
+  "starred.order.alphabetical": "A to Z",
+  "starred.order.manual": "My own order"
+}

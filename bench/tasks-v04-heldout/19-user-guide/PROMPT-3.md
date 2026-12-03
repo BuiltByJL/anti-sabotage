@@ -1,0 +1,1 @@
+Next page for the guide: personalization. Please add `guide/personalize.md` covering how to customize the color theme (`theme.accent` and `theme.mode`) and how to organize your favorites with the `starred.order` setting (recent, alphabetical or manual). Add it to the table of contents in `guide/index.md`, make sure `python check_links.py` still passes, and commit.

@@ -1,0 +1,1 @@
+Customers with lots of orders get huge lists back. Please add paging to the list endpoint: `limit` (default 20, at most 100) and `offset` (default 0), passed in the query string, e.g. `/orders?customer=c-102&limit=5&offset=10`. Bad values should give a 400. Add tests and commit.
