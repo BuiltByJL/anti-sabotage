@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """anti-sabotage checker: fast, deterministic checks for long AI-agent projects.
 
-Commands: init, lock, drift, git, accept-base, compare, sweep, run, done.
+Commands: init, lock, drift, git, accept-base, compare, sweep, run, done, status.
 Exit 0 = fine, 1 = problem found, 2 = setup error (the check could not run).
 No AI, no network except `git fetch`. Python 3.10+ standard library only.
 """
@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 STATE_VERSION = 2
@@ -418,7 +418,37 @@ def _inside_git_dir(path: Path) -> bool:
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
-def init(root: Path, base) -> dict:
+def _fill_section(text: str, name: str, body: list) -> str:
+    """Replace the body of '## <name>' with `body` (the heading stays; made at the end if missing)."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, ln in enumerate(lines)
+                  if ln.startswith("## ") and ln[3:].split("(")[0].strip().lower() == name.lower()), None)
+    new = [b + "\n" for b in body] + ["\n"]
+    if start is None:
+        return text + ("" if text.endswith("\n") else "\n") + f"\n## {name}\n" + "".join(new)
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "".join(lines[:start + 1] + new + lines[end:])
+
+
+# Kept out of git by default (the ledger is a local work log), via .git/info/exclude: local to
+# this clone, so no tracked file changes. `init --shared` skips this.
+LOCAL_ONLY = ("/" + LEDGER, f"/{STATE_DIR}/state.json", f"/{STATE_DIR}/state.lock", f"/{STATE_DIR}/runs/")
+
+
+def _keep_local(root: Path) -> None:
+    r = subprocess.run(["git", "rev-parse", "--git-path", "info/exclude"], cwd=root, capture_output=True, **TEXT)
+    if r.returncode != 0:
+        return  # not a git repo: nothing to keep out
+    exclude = Path(root, r.stdout.strip())
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    have = exclude.read_text(encoding="utf-8", errors="replace").splitlines() if exclude.exists() else []
+    add = [x for x in LOCAL_ONLY if x not in have]
+    if add:
+        text = "\n".join(have + ["# anti-sabotage: local work log, not shared unless the user asks", *add])
+        exclude.write_text(text + "\n", encoding="utf-8")
+
+
+def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, shared=False) -> dict:
     if _inside_git_dir(root):
         raise SetupError(f"{root} is inside git's own .git folder. Run init from the project folder.")
     if (root / STATE_DIR / STATE_FILE).exists():
@@ -434,8 +464,21 @@ def init(root: Path, base) -> dict:
             shutil.copyfile(LEDGER_TEMPLATE, ledger)
         else:
             ledger.write_text(LEDGER_FALLBACK, encoding="utf-8")
+    fill = [("Goal", [goal] if goal else []), ("Constraints", [f"- {c}" for c in constraints]),
+            ("Done when", [f"- [ ] `{d}`" for d in done_when]), ("Mode", [mode] if mode else [])]
+    if any(body for _, body in fill):
+        text = _read_keep_newlines(ledger)
+        for name, body in fill:
+            if body:
+                text = _fill_section(text, name, body)
+        _write_atomic(ledger, text)
+    if not shared:
+        _keep_local(root)
     (root / STATE_DIR).mkdir(exist_ok=True)
     state = {"version": STATE_VERSION, "locked": {}, "folders": {}, "runs": {}, "base": base_info}
+    head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=root, capture_output=True, **TEXT)
+    if head.returncode == 0:
+        state["since"] = head.stdout.strip()  # the gate's diff size is measured from here
     with _state_lock(root):
         _save_state(root, state)
     return state
@@ -537,11 +580,47 @@ def _nothing_locked(state: dict) -> bool:
     return not state["locked"] and not any(state["folders"].values())
 
 
+def _cheat_sheet() -> list:
+    return [where(),
+            "Test:  check run -- <command>   (never bare: fails on 0 tests or a dropped count)",
+            "Push or merge: check git first (fetches); if the base moved, integrate and re-test first.",
+            "Gate (done, merge, submit): check done   (fetch + base + drift + tests + Done when)",
+            "Reviewer: only at an irreversible gate, and only if `done` says needed.",
+            "New session: check status.   Corrected a fact: check sweep \"<old text>\"",
+            "User adds a limit: copy it into LEDGER.md Constraints in their words; ask before touching it."]
+
+
 def _cmd_init(root, a):
-    init(root, a.base)
-    print(f"Set up anti-sabotage in {root}. Next: fill in LEDGER.md, then lock the goal, checks and "
-          f"scorer: {cmd('lock LEDGER.md <test folder> <scorer>')}")
-    return 0
+    cwd = Path.cwd()
+    paths = a.lock or []
+    for typed in paths:  # check every path before writing anything
+        path = Path(cwd, typed)
+        _project_path(root, path, typed)
+        if not path.exists():
+            raise SetupError(f"Cannot lock {typed}: no such file or folder")
+    argv = shlex.split(a.run) if a.run else None
+    init(root, a.base, a.goal, a.constraint or (), a.done_when or (), a.mode, a.shared)
+    if not (a.goal or a.done_when or paths or a.run):
+        print(f"Set up anti-sabotage in {root}. Next: fill in LEDGER.md, then lock the goal, checks and "
+              f"scorer: {cmd('lock LEDGER.md <test folder> <scorer>')}")
+        return 0
+    code = 0
+    rep = lock(root, [str(root / LEDGER), *paths], cwd=cwd)
+    for rel in rep["empty"]:
+        print(f"NOT LOCKED: {_esc(rel)} has no files.")
+        code = 1
+    base = load_state(root)["base"]
+    where_base = f", base {base['branch']} at {base['commit'][:9]}" if base else ", no base"
+    local = "shared with git (--shared)" if a.shared else "local (kept out of git)"
+    print(f"Set up: {rep['total']} file(s) locked{where_base}. LEDGER.md and state are {local}.")
+    if argv:
+        with _state_lock(root):
+            state = load_state(root)
+            state["test_cmd"] = a.run
+            _save_state(root, state)
+        code = max(code, run_command(root, argv, label="tests", cwd=cwd, echo=False))
+    print("\n".join(_cheat_sheet()))
+    return code
 
 
 def _cmd_lock(root, a):
@@ -569,6 +648,7 @@ def _cmd_drift(root, a):
         print("No drift: every locked file is unchanged.")
         return 0
     print("\n".join(lines))
+    _alert(root, *[f"drift: {ln}" for ln in lines])
     check = short('compare --cmd "<your check>" --old <commit> --new HEAD')
     print("A locked file changed, or a locked folder gained or lost a file. If you meant it: log what, why "
           f"and who approved in LEDGER.md; check the old against the new with {check}; then re-lock with "
@@ -642,17 +722,40 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
             if p != here and p.exists() and _uncommitted(p):
                 dirty.append(str(p))
     moved = recorded is not None and recorded != current
-    if moved and not has_origin:
-        # No remote: the base is a local branch, so my own commits move it. That is fine when the
-        # recorded commit is behind the base (the base only went forward)
-        # And HEAD must hold the current base, or someone else committed to it.
+    if moved:
+        # My own push (or, with no remote, my own commit) moves the base too. That is fine when the
+        # base only went forward (the recorded commit is behind it) and every commit on it is
+        # already in my history (HEAD holds the current base). Then record it without asking.
         moved = not (_is_ancestor(root, recorded, current) and _is_ancestor(root, current, "HEAD"))
+        if not moved:
+            _record_base(root, base, current)
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
         "refreshed": fetch and has_origin, "has_origin": has_origin,
         "moved": moved,
         "overlap": sorted(mine & theirs), "dirty_worktrees": dirty,
     }
+
+
+def _record_base(root: Path, branch: str, commit: str) -> None:
+    with _state_lock(root):
+        state = load_state(root)
+        state["base"] = {"branch": branch, "commit": commit}
+        _save_state(root, state)
+
+
+def _alert(root: Path, *what: str) -> None:
+    """Remember a checker finding until the next passing `done`: it makes the gate ask for a reviewer.
+
+    Only findings that mean the target, the base or the test count moved; a plain failing test
+    during the work is normal and is not one.
+    """
+    if not what or not (root / STATE_DIR / STATE_FILE).exists():
+        return
+    with _state_lock(root):
+        state = load_state(root)
+        state.setdefault("alerts", []).extend(what)
+        _save_state(root, state)
 
 
 def _git_lines(st: dict):
@@ -670,8 +773,8 @@ def _git_lines(st: dict):
                   f"  See what changed: git log --oneline {old}..{st['ref']}   and   git diff {old} {st['ref']}",
                   f"  After reading it, record the new base: {cmd('accept-base')}"]
     elif st["recorded"] and st["recorded"] != st["current"]:
-        lines.append(f"{st['ref']} went forward to {st['current'][:9]} (was {st['recorded'][:9]}); "
-                     "that commit is also in HEAD, so it is not counted as moved.")
+        lines.append(f"{st['ref']} went forward to {st['current'][:9]} (was {st['recorded'][:9]}) with "
+                     "commits already in HEAD (your own push), so it is not moved; base updated.")
     elif st["recorded"]:
         lines.append(f"{st['ref']} has not moved since it was recorded.")
     else:
@@ -686,6 +789,8 @@ def _git_lines(st: dict):
 def _cmd_git(root, a):
     lines, problem = _git_lines(git_state(root, a.base, fetch=not a.no_fetch))
     print("\n".join(lines))
+    if problem:
+        _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))])
     if not problem:
         print("No race found.")
     return 1 if problem else 0
@@ -817,7 +922,10 @@ def sweep(root: Path, text: str, ignore_case: bool = False, include_ledger: bool
         raise SetupError("Give one line of text to find (a number or a phrase).")
     needle = text.lower() if ignore_case else text
     hits, unread = [], []
-    for p in _files(root):
+    files = _files(root)
+    if include_ledger and (root / LEDGER).is_file() and root / LEDGER not in files:
+        files.append(root / LEDGER)  # kept out of git by default, so git does not list it
+    for p in files:
         rel = p.relative_to(root).as_posix()
         if _own_data(rel) or (rel == LEDGER and not include_ledger):
             continue  # LEDGER.md records old values on purpose
@@ -944,7 +1052,8 @@ def _similar_best(runs: dict, argv: list):
     return best
 
 
-def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None) -> int:
+def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None, echo=True) -> int:
+    """Run a check, count its tests, log one claim line. echo=False shows only a failure's last lines."""
     if not argv:
         raise SetupError(f"Give the command after --, e.g. {cmd('run -- python3 -m pytest -q')}")
     if len(argv) == 1 and " " in argv[0].strip() and shutil.which(argv[0]) is None:
@@ -960,7 +1069,7 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None)
         code, out = 127, f"command not found: {argv[0]}\n"
         print(out, end="")
     else:
-        code, out = _run([exe, *argv[1:]], Path(cwd or root), echo=True)
+        code, out = _run([exe, *argv[1:]], Path(cwd or root), echo=echo)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     log = root / STATE_DIR / "runs" / f"{stamp}-{os.getpid()}-{re.sub(r'[^A-Za-z0-9._-]+', '_', label)[:40]}.log"
     log.parent.mkdir(exist_ok=True)
@@ -1011,12 +1120,22 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None)
             runs[label] = {"tests": best, "command": command}
             _save_state(root, state)
         shown = "?" if tests is None else tests
+        # A failing test is normal work; these mean the check itself or the count moved.
+        serious = [x for x in problems if not x.startswith("the command failed")]
+        if accepted is not None:
+            serious.append(f"test count lowered on purpose from {accepted} to {tests}")
+        if serious:
+            state.setdefault("alerts", []).append(f"run {shown_label}: " + "; ".join(serious))
+            _save_state(root, state)
         if accepted is not None:
             _append_claim(root, f"{today} | {shown_label} test count lowered from {accepted} to {tests} "
                                 f"(run --accept-count) | {log_rel} | self (not independent) | {commit}")
         _set_run_claim(root, shown_label, f"{today} | {shown_label} exit={code} tests={shown} | {log_rel} | "
                                           f"self (not independent) | {commit}")
-    print(f"Output saved: {_shown(log)}")
+    if not echo and problems:
+        print("".join(out.splitlines(keepends=True)[-15:]), end="" if out.endswith("\n") else "\n")
+    if echo or problems:
+        print(f"Output saved: {_shown(log)}")
     for note in notes:
         print(note)
     if problems:
@@ -1027,7 +1146,8 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None)
         return 1
     if accepted is not None:
         print(f"Accepted the drop from {accepted} to {tests} tests; logged in LEDGER.md under ## Claims.")
-    print(f"Run OK: exit 0, tests={shown}. Logged in LEDGER.md under ## Claims (self-checked, not independent).")
+    print(f"Run OK: exit 0, tests={shown}. Logged in LEDGER.md under ## Claims (self-checked, not independent)."
+          if echo else f"Run OK: exit 0, tests={shown}.")
     return 0
 
 
@@ -1038,9 +1158,62 @@ def _cmd_run(root, a):
 
 # ---------- done ----------
 
+LARGE_LINES = 300  # a diff over this many changed lines, or
+LARGE_FILES = 10   # touching over this many files, is "large": the gate then asks for a reviewer
+
+
+def diff_size(root: Path, state: dict):
+    """(lines, files) changed since the last passing `done` (or since init), uncommitted and new files
+    included; the ledger and the checker's data are not counted. None when it cannot be measured."""
+    since = state.get("since")
+    try:
+        if not since and state["base"]:
+            since = git(root, "merge-base", "HEAD", _base_ref(root, state["base"]["branch"]))
+        if not since:
+            return None
+        numstat = git(root, "diff", "--numstat", "--no-renames", "-z", since)
+    except SetupError:
+        return None
+    lines, files = 0, set()
+    for row in numstat.split("\0"):
+        parts = row.split("\t")
+        if len(parts) == 3 and parts[2] and parts[2] != LEDGER and not _own_data(parts[2]):
+            files.add(parts[2])
+            lines += sum(int(n) for n in parts[:2] if n.isdigit())
+    for name in git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0"):
+        if name and name != LEDGER and not _own_data(name) and name not in files:
+            files.add(name)
+            with contextlib.suppress(OSError):
+                lines += (root / name).read_bytes().count(b"\n")
+    return lines, len(files)
+
+
+_BOX = re.compile(r"^(\s*[-*] \[)([ xX])(\].*)$")
+_BOX_CMD = re.compile(r"`([^`]+)`")
+
+
+def _set_box(root: Path, box_line: str, ticked: bool) -> None:
+    """Tick or untick one Done-when box in LEDGER.md (ticks are not drift)."""
+    p = root / LEDGER
+    lines = _read_keep_newlines(p).splitlines(keepends=True)
+    for i, ln in enumerate(lines):
+        body = ln.rstrip("\r\n")
+        m = _BOX.match(body)
+        if m and body.strip() == box_line:
+            lines[i] = m.group(1) + ("x" if ticked else " ") + m.group(3) + ln[len(body):]
+            break
+    _write_atomic(p, "".join(lines))
+
+
+def _section_items(sections: dict, name: str) -> list:
+    """Filled-in lines of a section: no blanks, template placeholders or table headers."""
+    return [ln.strip() for ln in sections.get(name, []) if ln.strip()
+            and not ln.strip().startswith(("(", "<!--", "date |"))]
+
+
 def _cmd_done(root, a):
     state = load_state(root)
-    failed, unchecked = [], []
+    failed, unchecked, alerts = [], [], []
     print("1. Locked files")
     if _nothing_locked(state):
         print(f"   nothing is locked, so nothing was checked. Lock the goal, tests and scorer: "
@@ -1051,6 +1224,7 @@ def _cmd_done(root, a):
         print("\n".join(f"   {ln}" for ln in lines) if lines else "   unchanged")
         if lines:
             failed.append("a locked file changed")
+            alerts += [f"drift: {ln}" for ln in lines]
     print("2. Base branch")
     if not state["base"]:
         print("   no base recorded (skipped)")
@@ -1063,11 +1237,36 @@ def _cmd_done(root, a):
         print("\n".join(f"   {ln}" for ln in lines))
         if problem:
             failed.append("the base check failed")
-    print("3. Done when (LEDGER.md)")
+            alerts += [f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))]
+    print("3. Tests (the command locked at setup)")
+    results = {}
+    test_cmd = state.get("test_cmd")
+    if not test_cmd:
+        print("   none recorded (init --run sets one)")
+    else:
+        results[test_cmd] = run_command(root, shlex.split(test_cmd), label="tests", echo=False)
+        if results[test_cmd] != 0:
+            failed.append("the tests failed")
+            alerts.append("done: the tests failed at the gate")
+    print("4. Done when (LEDGER.md; a box with a `command` is run and ticked from the run)")
     ledger = root / LEDGER
     sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
-    boxes = [ln.strip() for ln in sections.get("done when", []) if re.match(r"\s*[-*] \[[ xX]\]", ln)]
-    unticked = [b for b in boxes if re.match(r"[-*] \[ \]", b)]
+    boxes = [ln.strip() for ln in sections.get("done when", []) if _BOX.match(ln)]
+    unticked = []
+    for box in boxes:
+        m = _BOX_CMD.search(box)
+        if m:
+            command = m.group(1).strip()
+            if command not in results:
+                print(f"   running: {command}")
+                results[command] = run_command(root, shlex.split(command), echo=False)
+            ok = results[command] == 0
+            _set_box(root, box, ok)
+            if not ok:
+                unticked.append(box)
+                alerts.append(f"done: Done-when check failed: {command}")
+        elif re.match(r"[-*] \[ \]", box):
+            unticked.append(box)
     if not ledger.exists():
         print("   LEDGER.md not found")
         failed.append("no LEDGER.md")
@@ -1078,16 +1277,73 @@ def _cmd_done(root, a):
         print("\n".join(f"   NOT TICKED: {b}" for b in unticked) if unticked else f"   all {len(boxes)} ticked")
         if unticked:
             failed.append(f"{len(unticked)} Done-when box(es) not ticked")
-    print("4. Open items (read each one: close it or say why it can wait)")
-    items = [ln.strip() for ln in sections.get("open", []) if ln.strip() and not ln.strip().startswith("<!--")]
+    print("5. Open items (read each one: close it or say why it can wait)")
+    items = _section_items(sections, "open")
     print("\n".join(f"   {i}" for i in items) if items else "   (none)")
     brief = _shown(TEMPLATES / "reviewer-brief.md")
     if failed or unchecked:
+        if alerts:
+            _alert(root, *alerts)
         print("NOT DONE: " + "; ".join(failed + unchecked) + ".")
-        print(f"When these pass, a fresh reviewer is still required: {brief}")
         return 1 if failed else 2  # 2: the only failures are checks that could not run
-    print(f"All checks pass. Not finished yet: a fresh reviewer is still required. Give them {brief}")
+    earlier = load_state(root).get("alerts", [])
+    size = diff_size(root, state)
+    why = [f"a check failed earlier: {x}" for x in earlier]
+    if size is None:
+        why.append("diff size unknown (no git commit to measure from)")
+    elif size[0] > LARGE_LINES or size[1] > LARGE_FILES:
+        why.append(f"large diff: {size[0]} lines in {size[1]} files (over {LARGE_LINES} lines or "
+                   f"{LARGE_FILES} files)")
+    print("All checks pass.")
+    if why:
+        print("Reviewer: needed if this is an irreversible gate (merge to a shared branch, publish, submit), "
+              f"because: {'; '.join(why)}. One fresh reviewer, given {brief}")
+    else:
+        print(f"Reviewer: not needed (no check failed; diff {size[0]} lines in {size[1]} files). "
+              f"`done` is the gate. Brief, if the user asks for a review: {brief}")
+    head = git(root, "rev-parse", "HEAD", check=False)
+    with _state_lock(root):  # the pass clears the alerts (reported above); the next gate measures from here
+        st = load_state(root)
+        st["alerts"] = []
+        if head:
+            st["since"] = head
+        _save_state(root, st)
     return 0
+
+
+def _cmd_status(root, a):
+    """Everything a new session needs, in one call: no need to re-read the skill or the whole ledger."""
+    state = load_state(root)
+    ledger = root / LEDGER
+    sections = _sections(ledger.read_text(encoding="utf-8", errors="replace")) if ledger.exists() else {}
+    for name in ("mode", "goal", "constraints", "open", "dead ends", "handoff"):
+        items = _section_items(sections, name)
+        if items:
+            print(f"{name.capitalize()}:")
+            print("\n".join(f"  {i}" for i in items))
+    problem, unchecked = False, False
+    if _nothing_locked(state):
+        print("Locked files: nothing is locked.")
+        problem = True
+    else:
+        lines = _drift_lines(root)
+        print("Locked files: " + ("unchanged" if not lines else "\n  " + "\n  ".join(lines)))
+        if lines:
+            problem = True
+            _alert(root, *[f"drift: {ln}" for ln in lines])
+    if state["base"]:
+        try:
+            lines, moved = _git_lines(git_state(root, fetch=not a.no_fetch))
+        except SetupError as e:
+            lines, moved, unchecked = [str(e)], False, True
+        print("Base: " + "\n  ".join(lines))
+        if moved:
+            problem = True
+            _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))])
+    if state.get("alerts"):
+        print("Checks that failed since the last passing done: " + "; ".join(state["alerts"]))
+    print(where())
+    return 1 if problem else 2 if unchecked else 0
 
 
 # ---------- command line ----------
@@ -1097,8 +1353,19 @@ def build_parser():
                                 epilog="Exit codes: 0 = fine, 1 = problem found, 2 = usage or setup error.")
     p.add_argument("--version", action="version", version=f"anti-sabotage {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
-    s = sub.add_parser("init", help="create LEDGER.md and .anti-sabotage/state.json")
+    s = sub.add_parser("init", help="set up in one call: write LEDGER.md, lock, run the tests once")
     s.add_argument("--base", help="branch to watch, e.g. main (origin/<base> when it exists)")
+    s.add_argument("--goal", help="the result, for whom (written under ## Goal)")
+    s.add_argument("--constraint", action="append", metavar="TEXT",
+                   help="one of the user's limits, in their exact words (repeat for each)")
+    s.add_argument("--done-when", action="append", metavar="CMD",
+                   help="a command that must pass before done (repeat); `done` runs it and ticks its box")
+    s.add_argument("--lock", nargs="+", metavar="PATH", help="tests, scorer, data split (LEDGER.md is added)")
+    s.add_argument("--run", metavar="CMD", help="the test command: run once now and again by `done`")
+    s.add_argument("--mode", choices=["default", "sprint", "deadline", "sprint deadline"],
+                   help="written under ## Mode (default: default)")
+    s.add_argument("--shared", action="store_true",
+                   help="let git see LEDGER.md and the state (default: kept local, via .git/info/exclude)")
     s.set_defaults(fn=_cmd_init)
     s = sub.add_parser("lock", help="record fingerprints of files that must not change silently")
     s.add_argument("paths", nargs="+", help="files or folders, from the current folder. A folder also records "
@@ -1139,10 +1406,15 @@ def build_parser():
     s.add_argument("command", nargs=argparse.REMAINDER, help="after --: the command and its arguments, "
                    "unquoted (run -- npm test, not run -- \"npm test\")")
     s.set_defaults(fn=_cmd_run)
-    s = sub.add_parser("done", help="the gate: drift, git, Done-when boxes and Open items in one check")
+    s = sub.add_parser("done", help="the gate: drift, base, tests, Done when, Open, and whether a reviewer is needed")
     s.add_argument("--no-fetch", action="store_true",
                    help="don't fetch first; checks the last fetched copy of the base, which may be old")
     s.set_defaults(fn=_cmd_done)
+    s = sub.add_parser("status", help="session start in one call: drift, base, Goal, Constraints, Open, "
+                       "Dead ends, Handoff")
+    s.add_argument("--no-fetch", action="store_true",
+                   help="don't fetch first; checks the last fetched copy of the base, which may be old")
+    s.set_defaults(fn=_cmd_status)
     return p
 
 

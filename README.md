@@ -33,11 +33,12 @@ It's a checklist your agent runs for itself, in three steps:
    scorer and the data so they can't drift without anyone noticing.
 2. **Cheap checks while it works.** Small scripts, not extra AI calls: did a locked file change? Did main move under
    you? Did the fix change anything you didn't mean? Did the tests actually run, and did their count drop?
-3. **One gate at the end.** Before you merge, submit or publish: one fresh reviewer that gets the brief, not the
-   agent's own story.
+3. **One gate at the end.** Before you merge, submit or publish: `done` re-runs the checks and the tests in one
+   call. A fresh reviewer (given the brief, not the agent's own story) runs only when a check failed or the change
+   is large.
 
 The goal is the **shortest path to a correct result**: fewest total tokens once you count the redo. Most checks are
-free scripts, and a model reviews only once. There's a **sprint mode** for hackathons and a **deadline mode** when
+free scripts, and a model reviews at most once, only when the gate asks for it. There's a **sprint mode** for hackathons and a **deadline mode** when
 clock time matters more than tokens.
 
 It works for code, research, data work and sourced writing. It needs nothing besides the tool you already use: no

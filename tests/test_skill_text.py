@@ -13,13 +13,14 @@ def test_skill_frontmatter_and_length():
     assert text.startswith("---\nname: anti-sabotage\ndescription: Use when")
     desc = text.split("description: ", 1)[1].split("\n", 1)[0]
     assert len(desc) <= 1024
+    assert "Use when" in desc
     assert len(text.splitlines()) <= 200
 
 
 def test_skill_body_word_budget():
     text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     body = text.split("\n---\n", 1)[1]
-    assert len(body.split()) <= 1600
+    assert len(body.split()) <= 1300
 
 
 def test_agents_md_points_to_the_installed_guide_and_skips_repeat_setup():
@@ -73,3 +74,31 @@ def test_init_falls_back_to_the_embedded_template(tmp_path, monkeypatch):
     text = (tmp_path / "LEDGER.md").read_text(encoding="utf-8")
     assert text == sl.LEDGER_FALLBACK
     assert "## Constraints" in text and "## Claims" in text
+
+
+PUSH_RULE = "before any push or merge, fetch; if the base moved, integrate and re-test first"
+
+
+def test_the_push_rule_is_in_the_always_loaded_text():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    desc = text.split("description: ", 1)[1].split("\n", 1)[0]
+    assert PUSH_RULE in desc
+    agents = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+    assert PUSH_RULE in agents
+
+
+def test_kept_protections_are_still_stated():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    for phrase in ["Keep the user's limits", "Freeze the target", "A report is not proof", "Every fact traces"]:
+        assert phrase in text
+
+
+def test_reviewer_brief_is_narrow():
+    text = (SKILL / "templates/reviewer-brief.md").read_text(encoding="utf-8")
+    assert "At most 4 tool calls" in text
+    assert "Do not review LEDGER.md" in text and "checker's source" in text
+    assert "bookkeeping" in text
+
+
+def test_agents_md_word_budget():
+    assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8").split()) <= 700

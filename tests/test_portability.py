@@ -10,7 +10,7 @@ import pytest
 import anti_sabotage as sl
 from conftest import SCRIPT, git, run_script
 
-COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done"]
+COMMANDS = ["init", "lock", "drift", "git", "accept-base", "compare", "sweep", "run", "done", "status"]
 
 
 def _calls(name):
@@ -79,7 +79,7 @@ def test_output_survives_a_console_that_cannot_print_the_text(repo):
 def test_version():
     r = run_script("--version")
     assert r.returncode == 0
-    assert r.stdout.strip() == "anti-sabotage 0.2.0"
+    assert r.stdout.strip() == "anti-sabotage 0.3.0"
 
 
 def test_help_lists_every_command_with_a_description():
