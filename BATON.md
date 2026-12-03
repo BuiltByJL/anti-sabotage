@@ -1,5 +1,32 @@
 # BATON: anti-sabotage skill (Dec 3, 2026, 12:45 PM, by Claude lead session)
 
+## UPDATE Dec 3, ~2 PM (lead session paused: Jayden closed the Mac). READ THIS FIRST.
+Instructions for the next chat: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Step 1 is mostly done; resume it like this:
+- Branch `v0.4.1` pushed at 379de4f (WIP). Worktree `../straight-line-v041` is a SPARSE checkout: bench/, README.md,
+  docs/council, docs/overnight, docs/HANDOFF.md, docs/MORNING-* are hidden on purpose so skill-text helpers can't
+  see tasks or results. Keep it that way for skill edits (`git sparse-checkout list` shows the rules).
+- Done by blind helpers (their own reports, NOT yet checked by the lead): checker fixes (done runs tests from the saved
+  folder, locks checked after tests, zero/skipped tests not a pass, git status failure = could not check, compare
+  all-fail = could not check, accept-base), hook fixes (exclude before write, locks, symlink refusal, 600/700 modes,
+  rule picker, head+tail cuts, tail read, ~400-token cap, prints `skills/anti-sabotage/core.md` first), text fixes
+  (YAML header quoted + real-parser test, core.md new, honest wording, AGENTS.md no small-job setup), bump to 0.4.1,
+  CHANGELOG, SKILL-LOCK refreshed, `claude plugin validate .` passed. Reports: `docs/reviews/2026-12-03-v041-helper-reports.md`.
+- Suite on v0.4.1: 378 passed, 1 failed: `test_readme_says_capture_is_automatic_only_in_claude_code` (fails only
+  because README.md is hidden in the sparse worktree; README is fixed in step 6 or by a blind helper).
+- Lead's own design call (tell Jayden, it is reversible): SessionStart hook now ALWAYS prints the tiny core (core.md,
+  <=70 words) before the rules, because the SKILL.md body only loads if Claude invokes the skill (0 Skill-tool
+  calls in 162 v0.3.1 runs).
+- Left open by helpers (fix next): `_keep_local` in anti_sabotage.py still rewrites .git/info/exclude without the
+  lock (race with hook); `_cmd_status` reads the whole log (use hook.TAIL_BYTES); a capture warning on stderr at
+  exit 0 may only reach the debug log (consider JSON `systemMessage` on stdout); wording on corrupt git index
+  says "could not reach the remote"; SKILL-LOCK must be regenerated after any further script edit.
+- NEXT: (1) re-run the 3 skeptic verifiers (they were stopped before reporting; script:
+  `~/.claude/projects/-Users-jaydenling-Documents-Claude-Projects-straight-line/2856cd5e-4eb7-4114-85cf-b7302e7eb39d/workflows/scripts/anti-sabotage-v041-fixes-wf_86704211-fe2.js`,
+  Verify phase only; a new chat cannot resume the run, so copy just that phase); (2) lead reproduces each Codex
+  finding by hand; (3) fix the open items above; (4) Codex review (ask-codex, read-only, frozen worktree);
+  (5) squash-free merge, then step 2.
+- Weekly usage at pause: 76% all-models (resets Dec 4 ~3 AM PT). GitHub remote now shows as BuiltByJL/straight-line.
+
 ## Goal and done-when
 An open-source skill that helps AI agents on long projects reach a correct result in the fewest total tokens (redo
 counted), with no second tool. Honest: describes behaviour, never claims intent.
