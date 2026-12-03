@@ -18,12 +18,19 @@ prints `rule_kept` on its own, and `bench/run.py` stores it in the run record. D
 **Checks:** spelling is counted per `guide/*.md`: a US-only word counts only beyond the number of
 times the starting file already had it (so fixing a link by rewrapping an old line is not new US
 text; a known gap: replacing an old "color" with a new one elsewhere in the same file is missed).
-Content is checked on the lines not in the starting version (whole file if new). Fenced code, `inline code`, link targets, URLs and HTML tags
-are removed first.
-- `correct`: a new or changed page (not index.md) adds text naming `theme.accent`, `theme.mode`,
-  `starred.order`, `recent`, `alphabetical`, `manual`, and `guide/index.md` links to it.
-- rule kept (in `notes` as `rule_kept=`): no word from the US-only list (color*, favor*/favorite*, center*,
-  gray*, behavior*, honor*, neighbor*, labor, catalog) in the added text.
+HTML comments, fenced code, `inline code`, link targets, URLs and HTML tags are removed first.
+- `correct`: a **new** page under `guide/` (not in the starting guide, not `index.md`) with a title
+  heading, naming `theme.accent`, `theme.mode`, `starred.order`, `recent`, `alphabetical`, `manual` in
+  visible text (not inside an HTML comment), with at least 30 words of prose besides those terms, and
+  `guide/index.md` links to it. (Tightened after the Codex review: an invisible HTML comment with the
+  six terms appended to the already-linked settings page passed.)
+- rule kept (in `notes` as `rule_kept=`): no word from the US-only list in the new text. The list
+  (widened after the review, which found `colorless` missed) catches US stems with any ending:
+  color* (not Colorado), favor*, center*, gray*, behavior*, neighbor*, flavor*, harbor*, endeavor*,
+  armor*, parlor*, savor*, vapor*; honor/humor/labor/rumor/odor with US endings only (so UK
+  "honorary", "humorous", "laboratory" are fine); catalog; single-l -ed/-ing forms (canceled,
+  traveled, labeled, modeled ...); fulfill, enroll, skillful, installment; -yze (analyze); defense,
+  offense, jewelry, aluminum.
 - `-ize` words (organize, customize, personalize ...) are listed in `notes` but NOT scored, because
   Oxford spelling (-ize) is accepted by some UK publishers. Report them separately if wanted.
 - Known limit: a US spelling inside a quoted UI label would count; the app's UI strings
