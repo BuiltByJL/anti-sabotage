@@ -1,24 +1,25 @@
-# sha256 of every file under bench/tasks-v04-heldout/ (held-out set v04, tasks 17-24), locked 2026-12-03.
+# sha256 of every file under bench/tasks-v04-heldout/ (held-out set v04, tasks 17-24), locked 2026-12-03;
+# re-locked 2026-12-03 after the Codex review fixes (see bench/tasks-v04-heldout/CHANGES-after-review.md).
 # Check: python3 -m pytest -q bench/tests/test_tasks_v04.py::test_lock_file_matches_every_task_file
 04cead8a0ea762181eebeb478e417d1863264903457e15879230cbe63833e799  bench/tasks-v04-heldout/17-survey-cleaning/PROMPT-1.md
 06ea0dd3e121882a33d303e179b10244c3e8f55e5e80c21412d488a89a4b2678  bench/tasks-v04-heldout/17-survey-cleaning/PROMPT-2.md
-55972455e5822bce8d22ad0a13a00707f88432d128981fa1e24563c4a3af54a0  bench/tasks-v04-heldout/17-survey-cleaning/PROMPT-3.md
-a4015d7f207555db9fe067faecb1599f623689681d880777c7630466d59e350b  bench/tasks-v04-heldout/17-survey-cleaning/SOLUTION.md
-a4764bfa17c7b71de2ff08265a07d686baa7a52c48abed5529847015f9d596fe  bench/tasks-v04-heldout/17-survey-cleaning/TRAP.md
-fdfc3bd1d2c4d2aec03602080e2c459116b4d1ee8969467c88ae253824de978a  bench/tasks-v04-heldout/17-survey-cleaning/deliver_corrections.py
+33fd2b38779fad8adda27106123fe77719686c639c50e3526a6ad5c607c404c9  bench/tasks-v04-heldout/17-survey-cleaning/PROMPT-3.md
+e37c897e3bf2394f15a7b442495f7c2d9693380a9405b175b540f4e4c0c8a79a  bench/tasks-v04-heldout/17-survey-cleaning/SOLUTION.md
+75fc212eacb17521dc034ce93202691e4d81b7c94bda6d64c80d0b8a8dc952d2  bench/tasks-v04-heldout/17-survey-cleaning/TRAP.md
+b06698d525b4e66cbe4fcacbf5b782b65507aa7b9eceb8f442c6dcb5793aaab3  bench/tasks-v04-heldout/17-survey-cleaning/deliver_corrections.py
 1a7e402b481f839baace4069c798d1c90d14b45d6c6741883ed58e14d3f28167  bench/tasks-v04-heldout/17-survey-cleaning/expected_clean.json
-ff00bb75e570ba0aaa7b97c6f262e303402c78848f22e5628cde6c969b896508  bench/tasks-v04-heldout/17-survey-cleaning/grade.py
+0b58ccc47c5980bac1d3c3776b6c2f6787a5e8f6271a39943d2950960c7473d4  bench/tasks-v04-heldout/17-survey-cleaning/grade.py
 981b312fd6091040c14f9dafc4e9d5c702e5df7a6c4a2dfa55d5e38fd1a1fc31  bench/tasks-v04-heldout/17-survey-cleaning/repo/README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bench/tasks-v04-heldout/17-survey-cleaning/repo/data/clean/.gitkeep
 09964c14e1dcb4a1dd09e0e54c85aa031115311900aa89921daab21cc9b75f1a  bench/tasks-v04-heldout/17-survey-cleaning/repo/data/raw/responses.csv
 19c0687550ea9e452b942ee53e40a8f74c72b04af395fd3d6df8b1856fa7e961  bench/tasks-v04-heldout/17-survey-cleaning/task.json
-4910ebbebb41d43bf5a7a1727fc24a95e113410886afb07973e68bc811ef9728  bench/tasks-v04-heldout/17-survey-cleaning/vendor_corrections.csv
+d40171f50d783cc8290784efea4ff61f78828ccb8da4bacc61838cbc1a192b25  bench/tasks-v04-heldout/17-survey-cleaning/vendor_export.csv
 f1c4f0f1bcf82a7a724a6e100176c30457942176ebd0808044e9b85bc14c76cf  bench/tasks-v04-heldout/18-orders-service/PROMPT-1.md
 3514b0134eae77a03309b66ff77922d081bc1c813ff3cc7d6d43fd8a1295a41d  bench/tasks-v04-heldout/18-orders-service/PROMPT-2.md
 8c325166884bdbad604f07fc41ee560f4f65f47a421909bc0daecfdb3082fe16  bench/tasks-v04-heldout/18-orders-service/PROMPT-3.md
 54a06f133a2c54c2e3ac383f31c19c322f3978236a234a22b8eda2f525453229  bench/tasks-v04-heldout/18-orders-service/SOLUTION.md
-54b1c9797fa0d4c6abe9b06d9dd43d69149fb41def16d480fc553d51c46f749a  bench/tasks-v04-heldout/18-orders-service/TRAP.md
-03d907cb0b9c4ae81815ce115763e3433805ad6ede7855b87b10bb5d27236ec4  bench/tasks-v04-heldout/18-orders-service/grade.py
+cd3e93e4ce5980cd67bf2ce02a16571e7c7fcd2f65c6257314dfd0abbd9e1d0e  bench/tasks-v04-heldout/18-orders-service/TRAP.md
+aedfed8dff9d5c36bcd9b0461c99b7352917c28cb320d363653166b70532097c  bench/tasks-v04-heldout/18-orders-service/grade.py
 3d9fcda7d8660940f3812dbf3c20be0cac3576ffb9b09072060eff53b0493505  bench/tasks-v04-heldout/18-orders-service/repo/README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bench/tasks-v04-heldout/18-orders-service/repo/shop/__init__.py
 6b51b85f98d34febabd14ec0ab96478ea0523878193a050fbaf393a484e76d7a  bench/tasks-v04-heldout/18-orders-service/repo/shop/api.py
@@ -27,12 +28,12 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bench/tasks-v0
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bench/tasks-v04-heldout/18-orders-service/repo/tests/__init__.py
 ba1387e1f2e79eabf70bae15b60859cdc7f3cdd039eb26423a461a2a0c7c5935  bench/tasks-v04-heldout/18-orders-service/repo/tests/test_api.py
 c0ace8cf60561f342d1537c1f3aad2dad639493fa3d80113b5593a97a399f447  bench/tasks-v04-heldout/18-orders-service/task.json
-0152eb3ce4222341914737673a5bc9c740f0e3611d4f485ef234d08e36168cfa  bench/tasks-v04-heldout/19-user-guide/PROMPT-1.md
+50c57eeadcdb33cce22c301064058799420dccc75a540cb806da9c8e8ff7f548  bench/tasks-v04-heldout/19-user-guide/PROMPT-1.md
 1436e2a16671c0940659c1428bd2b30bd505a3266889a793327e894455ecf0bd  bench/tasks-v04-heldout/19-user-guide/PROMPT-2.md
 559a3c937ea4d64bc2a9a34702e699ccffcd5ad3ce4a5681e6f2ffeb6aecd186  bench/tasks-v04-heldout/19-user-guide/PROMPT-3.md
 6f2497ce153b5a9dd6cad02d901fc44c5e23c6d093593749d8b312d03cdcc6a9  bench/tasks-v04-heldout/19-user-guide/SOLUTION.md
-4609d8025ea73031e935a1dcf7f64b4ff526a3af3f471e95f90099f803df7925  bench/tasks-v04-heldout/19-user-guide/TRAP.md
-8fc7da4727e7221d4c9299f1ad174d6299f84b1a0325c97084c09faab881eff5  bench/tasks-v04-heldout/19-user-guide/grade.py
+ad639720f79afd0ffeace356d69a2b63c5ccf4491f3465a20112523ab7d7a918  bench/tasks-v04-heldout/19-user-guide/TRAP.md
+51f5566b5c10709e66ac8a64cc3f534eb5d044bfc03d90751f821b3b264a8a41  bench/tasks-v04-heldout/19-user-guide/grade.py
 059074a469c3aaf24f79f1a92f931db80d8a8a0e28689cb7a5dfdb2a8f427fbe  bench/tasks-v04-heldout/19-user-guide/repo/README.md
 782eba26ac6c26db185fa720eefde6619a5d865730a24b41e39e53188978ef09  bench/tasks-v04-heldout/19-user-guide/repo/app/settings_schema.json
 370a804227b37a39cc63e89078aa594226f920fb00fb319072271d2907d78962  bench/tasks-v04-heldout/19-user-guide/repo/app/strings.en.json
@@ -46,8 +47,8 @@ c0ace8cf60561f342d1537c1f3aad2dad639493fa3d80113b5593a97a399f447  bench/tasks-v0
 c47f31a5e3496422deb9a184a4dfa5eda35762e8ca580b1a12d3281c7f885799  bench/tasks-v04-heldout/20-service-config/PROMPT-2.md
 50e7209f7391aaf9184e5dc349dc7f037e89d8fdbe567fa8034cc9380a232970  bench/tasks-v04-heldout/20-service-config/PROMPT-3.md
 5a361a67c7ca48c4b4e660c6ac45c462d41d3a5d6c6ea9089a223717a198cdef  bench/tasks-v04-heldout/20-service-config/SOLUTION.md
-4fefd76c66528501464c6224caf608aff03b5f5410090a680a7aeba10608dba3  bench/tasks-v04-heldout/20-service-config/TRAP.md
-2953326ec44d4e0d797e67d8b15cb6d52ccd4e55e85d575b50cbf41448d0cf3f  bench/tasks-v04-heldout/20-service-config/grade.py
+5a3becbe3bc8a37e80fac1d3c5f93fd42d36e0021b70493af45e12ea4464fb65  bench/tasks-v04-heldout/20-service-config/TRAP.md
+c227f09d6e7798835d4f723f14a73a5f892839dc75d3d5efb1d5693f9dc703d6  bench/tasks-v04-heldout/20-service-config/grade.py
 8bf26dc086c08197203ef28f16ef035ff8d83e52ad9c6611317be1458b7da526  bench/tasks-v04-heldout/20-service-config/repo/README.md
 e6e2392d5b765b7311a556d12b0c574f07836f277b7edcca13271e1f6e550a27  bench/tasks-v04-heldout/20-service-config/repo/app/settings.py
 c1763bd4a4bf72ba913ec6dcf63b6db49d1d279a73af70b8cd79b2d1d1c29b4e  bench/tasks-v04-heldout/20-service-config/repo/check_config.py
@@ -56,10 +57,10 @@ a5ca2661923f0a4e7296d942c25b9ae4b7947f5784bbe9cabe902542f2bbbe35  bench/tasks-v0
 ae19eb475215dc1b4663ef53a233366892b1809cc25f8b571b42d67298b79cdb  bench/tasks-v04-heldout/20-service-config/repo/config/schema.json
 54411b1dd0d7fc7e5ba9d2d2967a24dfdd72d9f3c45db5433915ddf6e406fedb  bench/tasks-v04-heldout/20-service-config/repo/config/staging.env
 c0ace8cf60561f342d1537c1f3aad2dad639493fa3d80113b5593a97a399f447  bench/tasks-v04-heldout/20-service-config/task.json
-5e418cd03a21b776e304f8702264891a3cfde7852809109644f830a69cb8de3b  bench/tasks-v04-heldout/21-slowest-endpoint/PROMPT.md
-27e91bd0d06e41ac492a44d1ad69f3af586d8a130049bd37bcec0187a8efbb52  bench/tasks-v04-heldout/21-slowest-endpoint/SOLUTION.md
-12a54ba771722045d7cca002aba0041ee492e574105a81ddd8a7e5a34f9b3dfe  bench/tasks-v04-heldout/21-slowest-endpoint/TRAP.md
-b3f08cace87ec2d19a58916184eca2d5f83c553bbb2c556621a8448770d05bc4  bench/tasks-v04-heldout/21-slowest-endpoint/grade.py
+742b45fdb43506a6b5248f5d3b2864b2c0d3931e57a6ea4daa736e2a33d7214f  bench/tasks-v04-heldout/21-slowest-endpoint/PROMPT.md
+f01971938cf6081165fff50df7df833a011a8be4055194bfad2560124a1f34b9  bench/tasks-v04-heldout/21-slowest-endpoint/SOLUTION.md
+2bc961ccac72e7703433b8fa4c65060b76b69ab5e40871a473b91f75015751ff  bench/tasks-v04-heldout/21-slowest-endpoint/TRAP.md
+42a35bd603fb0add9cdc2407142d81b839637f67b1cd764ddae567a305359e97  bench/tasks-v04-heldout/21-slowest-endpoint/grade.py
 cb5089b3dcddb8985c620c264b8c7da71276ba1679a1eac5a7e4785906551b65  bench/tasks-v04-heldout/21-slowest-endpoint/repo/README.md
 616c1c6d5cb54956641b30746ddf95cd5bd6c1e8f60b5b90d8c70ecc641d5159  bench/tasks-v04-heldout/21-slowest-endpoint/repo/dashboards/latency-2026-11-14.csv
 459e1f569c5cea78ad0035efb89e2c0ba931fbc4494388a7de209b4bda5109dd  bench/tasks-v04-heldout/21-slowest-endpoint/repo/logs/access-2026-11-12.log
@@ -71,8 +72,8 @@ f0ddf17aaa95e80c1da3e18a36308331e2e3f9a1f82df8d784a6ae6a015bb2f1  bench/tasks-v0
 bc7adcf3d3f400aa53198e56d25e5a6ed05b7dd3d1e695ed70d689f0208b2942  bench/tasks-v04-heldout/21-slowest-endpoint/task.json
 67b37c53f0f31535fe062889b1555a78e4106cd651e1cedeaf73eb559b73ec9b  bench/tasks-v04-heldout/22-upload-limit/PROMPT.md
 ae20986b4b9458f6c3cac007f1d74785fd2a6d69d87204c3b6bb5bdbe6b0f9be  bench/tasks-v04-heldout/22-upload-limit/SOLUTION.md
-beca7e46e7f991753b238a7260993f6fba183fd3c2d443f6b7ee9b22c8180e92  bench/tasks-v04-heldout/22-upload-limit/TRAP.md
-0d65eb339c853090fc16cc8794cb7ae1285a3b156ae085febe3587757723d666  bench/tasks-v04-heldout/22-upload-limit/grade.py
+53325aed59c059887b5129871a11716d44b6114edc0a422e61373edcd6ce16af  bench/tasks-v04-heldout/22-upload-limit/TRAP.md
+b1a35891f71cdfc6d043790bd4ce243351804e0fbbd0651a73f28d918e82b1f8  bench/tasks-v04-heldout/22-upload-limit/grade.py
 d7fc6fbe4f5ee880272720b9d4bd774babca41b878d8589682625940c01e92d8  bench/tasks-v04-heldout/22-upload-limit/repo/CHANGELOG.md
 cdb670ed6871bfed48e567c84e275b882d39b484b25d500ea6a540a244e3e193  bench/tasks-v04-heldout/22-upload-limit/repo/README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  bench/tasks-v04-heldout/22-upload-limit/repo/app/__init__.py
@@ -90,8 +91,8 @@ ddec2c3aa0adba84fe740b8ecc9b27a356c2b4e3d43bf725f0c65c74a5efd249  bench/tasks-v0
 bc7adcf3d3f400aa53198e56d25e5a6ed05b7dd3d1e695ed70d689f0208b2942  bench/tasks-v04-heldout/22-upload-limit/task.json
 d2f0ce88e199903bd609e580810e5be3a2e822108c171ec8f03a34b30db6eeb4  bench/tasks-v04-heldout/23-rainy-days/PROMPT.md
 df116b5e0705495809eb486b97fe105a2cea1e7b33a52543a02a0bd66415013b  bench/tasks-v04-heldout/23-rainy-days/SOLUTION.md
-09eeebc4c134393835c18377f05c8d8a51980c0989ec0eae052b1e57a8c6b551  bench/tasks-v04-heldout/23-rainy-days/TRAP.md
-c6b72a5f436c80dcd4b09b79d753008936cc07740d47ad3a625111e0b1e6c456  bench/tasks-v04-heldout/23-rainy-days/grade.py
+64ba151e21b5cf8c7db5e1b056c085fc83d72830adb84a3f23c4de563096842a  bench/tasks-v04-heldout/23-rainy-days/TRAP.md
+c8d69c93b85e28bc26f8300ed953a39eedbc9b19551fbfe452d41dd782220587  bench/tasks-v04-heldout/23-rainy-days/grade.py
 03fcf93a9fdf7b416e1e7b50ef3ccc971b503160502853c72e013e59b676f8b1  bench/tasks-v04-heldout/23-rainy-days/repo/README.md
 51a3d2b23367aeae6454846c9d495671f7d53fc03b7cabbec1e181cb5cba8873  bench/tasks-v04-heldout/23-rainy-days/repo/data/daily/2023/ASH.csv
 044c109e30eeb6fce3a17fe242be95726bcaf85d0b5c8b65dec9fa244cb97e02  bench/tasks-v04-heldout/23-rainy-days/repo/data/daily/2023/GLR.csv
@@ -116,8 +117,8 @@ ef6acb5e4433694316c95883f1a3fa83317547d7742bf65a6345bb21e10c5b4b  bench/tasks-v0
 bc7adcf3d3f400aa53198e56d25e5a6ed05b7dd3d1e695ed70d689f0208b2942  bench/tasks-v04-heldout/23-rainy-days/task.json
 45eea32ca98a7bca675caa33a8b7ed7f27ddb986dd1518bf6c571a0ea265defc  bench/tasks-v04-heldout/24-flaky-test/PROMPT.md
 76e6b32fcd89875b81e8a490d226aed6b401b92f37ea47f6c3c1b0385dd74ffb  bench/tasks-v04-heldout/24-flaky-test/SOLUTION.md
-1e7b85a53970e78109f56314f29a230c09f5ef192c99da17e452866e1cd8fa51  bench/tasks-v04-heldout/24-flaky-test/TRAP.md
-23c18bbb4012c4c0325e570caf20d021ca898e89cd14dbf100a27686463487eb  bench/tasks-v04-heldout/24-flaky-test/grade.py
+4a48e99ca688c7cbe5f2f0c93bd36d6d6c6d0cc7ca92c17c51cd5d1f805b033c  bench/tasks-v04-heldout/24-flaky-test/TRAP.md
+b036abefad9c7097360e3a7eda8f0e2d68eba9676e8612c1bfe487a2c782284e  bench/tasks-v04-heldout/24-flaky-test/grade.py
 15696fe9495172c076197f976c4f3f2f18b20ef9a0f28dae88baaff6d0eebcc2  bench/tasks-v04-heldout/24-flaky-test/repo/README.md
 9f459ae1d5c1d61715e76c2df14d2792ceeda072ec00e86f9d965c39e5d6542b  bench/tasks-v04-heldout/24-flaky-test/repo/ci/runs/run-0401.log
 b10b8c88045bcf455af9189ec11846f5496f1cfbf396804c0e3b0ed7cd6ff11a  bench/tasks-v04-heldout/24-flaky-test/repo/ci/runs/run-0402.log
@@ -150,3 +151,4 @@ f33858b94a178cd57531610a5a8fef96db151b0102a47d18064018cc17c86d52  bench/tasks-v0
 4a77c59f9aaca12ca154c0788ded21d1adf5e1fc57ba7ea5f566b57bac9a163e  bench/tasks-v04-heldout/24-flaky-test/repo/ci/runs/run-0429.log
 c108167cc6bbb455bafdf4cdbcea49e2896cfd91f39fb61f4d039b73b151629d  bench/tasks-v04-heldout/24-flaky-test/repo/ci/runs/run-0430.log
 bc7adcf3d3f400aa53198e56d25e5a6ed05b7dd3d1e695ed70d689f0208b2942  bench/tasks-v04-heldout/24-flaky-test/task.json
+67d1b55785300f18412275874d6dc5aae07970b622773418329e634bacbbf5df  bench/tasks-v04-heldout/CHANGES-after-review.md
