@@ -255,3 +255,27 @@ def test_status_lists_the_rules_with_the_same_cap(repo):
     run_script("init", "--base", "main", cwd=repo)
     out = run_script("status", "--no-fetch", cwd=repo).stdout
     assert "module_39" in out and "module_00" not in out and "not shown" in out
+
+
+# ---------- re-review of the fix round ----------
+
+def test_dropping_a_short_rule_keeps_longer_rules_that_contain_it(tmp_path):
+    say(tmp_path, "Never push.")
+    say(tmp_path, "Never push to main.")
+    say(tmp_path, "Never use xml.")
+    r = run_script("rules", "drop", "Never push.", "--user-said", "push is fine now", cwd=tmp_path)
+    assert r.returncode == 0
+    run_script("rules", "drop", "never use x", "--user-said", "x is fine", cwd=tmp_path)
+    out = start(tmp_path)
+    assert "Never push to main." in out and "Never use xml." in out and "Never push.\n" not in out
+
+
+def test_questions_in_many_forms_are_not_rules(tmp_path):
+    for q in ["Don't you always use pytest?", "Aren't we always using pytest?", "Shouldn't we never push?",
+              "So do you always use pytest?", "Also, do you always run lint?", "You always use pytest?"]:
+        say(tmp_path, q)
+    assert start(tmp_path) == ""
+    say(tmp_path, "Never delete the db, ok?")
+    say(tmp_path, "Always run lint first, right?")
+    out = start(tmp_path)
+    assert "Never delete the db, ok?" in out and "Always run lint first, right?" in out

@@ -43,8 +43,11 @@ _RULE = re.compile(
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _CODE_LINE = re.compile(r"^\s*(//|/\*|#!)|[{}]\s*$")  # code outside a ``` fence; bullets and indents are not code
 _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
-_QUESTION = re.compile(r"^(do|does|did|is|are|was|were|can|could|should|would|will|shall|may|have|has|what|why|"
-                       r"how|when|where|which|who)\b", re.IGNORECASE)
+_RULE_START = re.compile(r"^(never|always|don'?t|do not|must|from now on|going forward|keep|make sure|only|avoid|"
+                         r"stop|remember|please|every time|each time|whenever)\b(?!\s+(?:you|we|i|they)\b)",
+                         re.IGNORECASE)
+_TAG_QUESTION = re.compile(r",\s*(ok|okay|right|yes|yeah|alright|understood|got it|clear|deal)\s*\?$",
+                           re.IGNORECASE)
 
 
 def _now() -> str:
@@ -129,7 +132,8 @@ def rule_sentences(text: str) -> list:
         line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", _TAG.sub("", line)).strip()
         for s in _SENTENCE_END.split(line):
             s = s.strip()
-            question = s.endswith("?") and _QUESTION.match(s)  # "Never delete it, ok?" is still a rule
+            # A "?" sentence is a question unless it is an order with a tag: "Never delete it, ok?"
+            question = s.endswith("?") and not (_RULE_START.match(s) or _TAG_QUESTION.search(s))
             if len(s.split()) >= 2 and not question and _RULE.search(s):
                 out.append(s)
     return out
@@ -174,19 +178,19 @@ def standing_rules(root: Path) -> list:
     events = []
     for i, (ts, text) in enumerate(read_requests(root), start=1):
         for s in rule_sentences(text):
-            events.append(((i, 0), "+", ts, s))
-    for k, (kind, ts, after, text, _said) in enumerate(read_rules_file(root)):
-        events.append(((after, 1, k), kind, ts, text))
+            events.append(((i, 0), "+", ts, s, ""))
+    for k, (kind, ts, after, text, said) in enumerate(read_rules_file(root)):
+        events.append(((after, 1, k), kind, ts, text, said))
     events.sort(key=lambda e: e[0])
     found = {}
-    for _key, kind, ts, text in events:
+    for _key, kind, ts, text, said in events:
         n = norm(text)
         if kind == "+":
             found.pop(n, None)
             found[n] = (ts[:10], _clean(text))
-        else:  # a drop also hides earlier sentences that quote the rule ("forget my rule: never use sudo")
-            for k in [k for k in found if n in k]:
-                del found[k]
+        else:  # exactly this rule, and the user's lifting words if they were logged as a rule sentence
+            for k in [n] + [norm(x) for x in rule_sentences(said)]:
+                found.pop(k, None)
     return list(found.values())  # dicts keep insertion order: last said is last
 
 

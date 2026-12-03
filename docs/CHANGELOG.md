@@ -54,6 +54,13 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
 - The `with` arm merges the hooks into a task repo's own `.claude/settings.json` instead of overwriting it.
 - The description again lists: a number corrected, the same error repeating, a long chat slipping, a hackathon or
   sprint start, the scorer. on-demand.md again says it fits code, research, data and sourced writing.
+- Re-review of those lines (FAIL, two new bugs, fixed with tests first): a drop removed every rule containing the
+  dropped text ("Never push." hid "Never push to main.", exit 0: a false all-clear); now it removes exactly that
+  rule plus the user's `--user-said` sentence. Questions like "Don't you always use pytest?" were shown as rules;
+  now a `?` sentence is a rule only when it starts with an order (never / always / don't ..., not followed by
+  you / we / I / they) or ends in a tag (", ok?", ", right?"). "or one quick run of the tests" is back in the
+  description. Trade-off kept: code pasted outside a ``` fence (an indented line, a line ending in `;`) can now
+  show as a rule.
 - Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
   sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
   to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout).
