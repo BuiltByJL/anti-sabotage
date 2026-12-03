@@ -61,6 +61,14 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   you / we / I / they) or ends in a tag (", ok?", ", right?"). "or one quick run of the tests" is back in the
   description. Trade-off kept: code pasted outside a ``` fence (an indented line, a line ending in `;`) can now
   show as a rule.
+- Third review (FAIL, fixed with tests first): a drop also hid every rule sentence in the `--user-said` words, so
+  "... Never push to main." in those words silently hid that rule (a false all-clear). Now a drop removes exactly
+  the named rule and nothing else; the lifting message may still show, and `rules drop` says so. Orders ending in
+  "?" ("You must never push to main, is that clear?", "Don't you dare push?") were lost; now a "?" sentence with a
+  rule word is shown unless it plainly starts like a question (a question word, or a helping verb before a subject:
+  "do you", "are we", "don't you"). Leaning toward showing: "You always use pytest, right?" now shows as a rule.
+  Two tests changed to this agreed design: the lifting message is no longer hidden, and "You always use pytest?"
+  is no longer required to be hidden.
 - Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
   sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
   to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout).

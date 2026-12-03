@@ -241,12 +241,14 @@ def test_code_is_still_skipped(tmp_path):
     assert start(tmp_path) == ""
 
 
-def test_dropping_a_rule_also_hides_the_message_that_lifted_it(tmp_path):
+def test_dropping_a_rule_hides_only_that_rule(tmp_path):
+    # Lean toward showing: the lifting message may still show; no other rule is ever hidden.
     say(tmp_path, "Never use sudo.")
     say(tmp_path, "You can forget my rule: never use sudo.")
     run_script("rules", "drop", "Never use sudo.", "--user-said", "You can forget my rule: never use sudo.",
                cwd=tmp_path)
-    assert "sudo" not in start(tmp_path)
+    out = start(tmp_path)
+    assert "] Never use sudo." not in out and "You can forget my rule: never use sudo." in out
 
 
 def test_status_lists_the_rules_with_the_same_cap(repo):
@@ -272,10 +274,42 @@ def test_dropping_a_short_rule_keeps_longer_rules_that_contain_it(tmp_path):
 
 def test_questions_in_many_forms_are_not_rules(tmp_path):
     for q in ["Don't you always use pytest?", "Aren't we always using pytest?", "Shouldn't we never push?",
-              "So do you always use pytest?", "Also, do you always run lint?", "You always use pytest?"]:
+              "So do you always use pytest?", "Also, do you always run lint?"]:
         say(tmp_path, q)
     assert start(tmp_path) == ""
     say(tmp_path, "Never delete the db, ok?")
     say(tmp_path, "Always run lint first, right?")
     out = start(tmp_path)
     assert "Never delete the db, ok?" in out and "Always run lint first, right?" in out
+
+
+
+# ---------- third review: no rule hidden by a drop's words; orders with "?" kept ----------
+
+def test_user_said_words_never_hide_another_rule(tmp_path):
+    say(tmp_path, "Never push. Never push to main. Always run lint first.")
+    r = run_script("rules", "drop", "Always run lint first.", "--user-said",
+                   "Forget the lint rule, you can skip lint. Never push to main.", cwd=tmp_path)
+    assert r.returncode == 0
+    out = start(tmp_path)
+    assert "Never push to main." in out and "] Never push." in out and "lint first" not in out
+
+
+def test_orders_ending_in_a_question_mark_are_rules(tmp_path):
+    orders = ["You must never push to main, is that clear?", "You must always run lint first, got that?",
+              "So never push to main, agreed?", "Also never push to main ok?", "I want you to never push, k?",
+              "Don't you dare push to main?", "Don't push to main?"]
+    for o in orders:
+        say(tmp_path, o)
+    out = start(tmp_path)
+    for o in orders:
+        assert o in out, o
+
+
+def test_plain_questions_are_still_not_rules(tmp_path):
+    for q in ["Do you always use pytest?", "Did we ever push to main? We never did.",
+              "Can you make sure the tests pass?", "Why do we always use tabs?", "Isn't it always slow?"]:
+        say(tmp_path, q)
+    out = start(tmp_path)
+    assert "Do you always" not in out and "Can you" not in out and "Why do" not in out and "Isn't" not in out
+    assert "We never did." in out  # a statement after the question is still read

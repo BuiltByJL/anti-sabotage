@@ -43,11 +43,16 @@ _RULE = re.compile(
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _CODE_LINE = re.compile(r"^\s*(//|/\*|#!)|[{}]\s*$")  # code outside a ``` fence; bullets and indents are not code
 _TAG = re.compile(r"</?[a-zA-Z][^>]*>")
-_RULE_START = re.compile(r"^(never|always|don'?t|do not|must|from now on|going forward|keep|make sure|only|avoid|"
-                         r"stop|remember|please|every time|each time|whenever)\b(?!\s+(?:you|we|i|they)\b)",
-                         re.IGNORECASE)
-_TAG_QUESTION = re.compile(r",\s*(ok|okay|right|yes|yeah|alright|understood|got it|clear|deal)\s*\?$",
-                           re.IGNORECASE)
+# A "?" sentence with a rule word is shown unless it plainly starts like a question: a question word, or a
+# helping verb before a subject ("do you", "are we", "don't you"). Losing a rule costs more than showing a question.
+_QUESTION_START = re.compile(
+    r"^(?:(?:so|also|and|but|ok|okay|well|hey|then)\b,?\s+)?"
+    r"(?:(?:what|why|how|when|where|which|who)\b"
+    r"|(?:do|does|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has|had|am|"
+    r"don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|can'?t|couldn'?t|shouldn'?t|wouldn'?t|"
+    r"won'?t|haven'?t|hasn'?t)\s+(?:you|we|i|they|it|he|she|this|that|these|those|there|the|my|our|your)\b"
+    r"(?!\s+dare\b))",
+    re.IGNORECASE)
 
 
 def _now() -> str:
@@ -132,8 +137,7 @@ def rule_sentences(text: str) -> list:
         line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", _TAG.sub("", line)).strip()
         for s in _SENTENCE_END.split(line):
             s = s.strip()
-            # A "?" sentence is a question unless it is an order with a tag: "Never delete it, ok?"
-            question = s.endswith("?") and not (_RULE_START.match(s) or _TAG_QUESTION.search(s))
+            question = s.endswith("?") and _QUESTION_START.match(s)  # "Never delete it, ok?" is a rule
             if len(s.split()) >= 2 and not question and _RULE.search(s):
                 out.append(s)
     return out
@@ -188,9 +192,8 @@ def standing_rules(root: Path) -> list:
         if kind == "+":
             found.pop(n, None)
             found[n] = (ts[:10], _clean(text))
-        else:  # exactly this rule, and the user's lifting words if they were logged as a rule sentence
-            for k in [n] + [norm(x) for x in rule_sentences(said)]:
-                found.pop(k, None)
+        else:  # exactly this rule and nothing else: no other rule may be hidden without the user seeing it
+            found.pop(n, None)
     return list(found.values())  # dicts keep insertion order: last said is last
 
 

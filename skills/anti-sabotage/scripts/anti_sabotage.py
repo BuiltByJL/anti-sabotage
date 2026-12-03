@@ -1563,6 +1563,7 @@ def _cmd_rules(root, a):
             return 1
         hook.drop_rule(root, pick, a.user_said)
         print(f"Dropped: {pick}\nUser said: \"{' '.join(a.user_said.split())}\" (kept in {STATE_DIR}/{hook.RULES})")
+        print("Only this rule was dropped. Other lines that mention it stay listed; drop each one the user lifted.")
         return 0
     if not rules:
         print(f"No standing rules yet. The Claude Code hooks log the user's messages to {STATE_DIR}/{hook.REQUESTS}; "
