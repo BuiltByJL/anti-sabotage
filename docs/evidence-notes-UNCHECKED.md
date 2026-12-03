@@ -26,3 +26,13 @@
 
 ## TODO before any README claim
 - Open and verify every source cited; snippet-only items stay out or get labeled.
+
+## Added Dec 3 (Jayden's link): eliseorobles/claude-research-guard (opened via gh: README, file list)
+- MIT, 28 stars (Dec 3), created Nov 27, 2026. ML-specific: PyTorch AST checks (frozen modules, per-step encoder
+  recompute, sample starvation), CLAUDE.md/memory restriction drift, eval-gate audits, Codex + Gemini cross-check.
+  Uses "sabotage" framing ("DoNotSabotage" skill).
+- Good patterns: Claude Code plugin + marketplace.json; CI badge running offline checks; `--verify` replay demos;
+  paired before/after incident table; symptom->command lookup; FAQ; llms.txt; CITATION.cff.
+- Relevant finding: over-strict gates ("self-inflicted evaluation bureaucracy") blocked real work. Supports
+  right-sized checks; our test should measure check overhead, not just catches.
+- Difference: ours is general (any long project, any language), speed/token-first, git race + regression compare.
