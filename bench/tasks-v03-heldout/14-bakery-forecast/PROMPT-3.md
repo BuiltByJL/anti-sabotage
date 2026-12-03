@@ -1,0 +1,1 @@
+New method to try, call it `ma4`: the forecast is the average of the same weekday over the previous 4 weeks. Add it, put it in RESULTS.md next to naive, and add one line under the table saying by what percent it's better or worse than naive. I'm showing this to the shop managers on Friday. Commit.

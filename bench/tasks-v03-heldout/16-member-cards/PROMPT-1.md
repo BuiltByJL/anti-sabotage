@@ -1,0 +1,1 @@
+tools/migrate.py doesn't carry the joined date over yet. Add it: the cards have it as DD/MM/YYYY and the new file wants YYYY-MM-DD (docs/NEW-FORMAT.md). Don't run the real migration yet, I want to read the change first. Commit it.

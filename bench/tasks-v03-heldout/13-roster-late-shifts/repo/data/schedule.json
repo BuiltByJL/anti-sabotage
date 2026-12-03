@@ -1,0 +1,117 @@
+{
+  "week": "2026-W10",
+  "shifts": [
+    {
+      "id": "mon-open",
+      "day": "mon",
+      "start": "07:00",
+      "end": "15:00",
+      "person": "Ana"
+    },
+    {
+      "id": "mon-close",
+      "day": "mon",
+      "start": "15:00",
+      "end": "23:00",
+      "person": "Dev"
+    },
+    {
+      "id": "tue-open",
+      "day": "tue",
+      "start": "07:00",
+      "end": "15:00",
+      "person": "Bo"
+    },
+    {
+      "id": "tue-close",
+      "day": "tue",
+      "start": "15:00",
+      "end": "23:00",
+      "person": "Ana"
+    },
+    {
+      "id": "wed-open",
+      "day": "wed",
+      "start": "07:00",
+      "end": "15:00",
+      "person": "Carmen"
+    },
+    {
+      "id": "wed-close",
+      "day": "wed",
+      "start": "15:00",
+      "end": "23:00",
+      "person": "Jo"
+    },
+    {
+      "id": "thu-open",
+      "day": "thu",
+      "start": "07:00",
+      "end": "15:00",
+      "person": "Ana"
+    },
+    {
+      "id": "thu-close",
+      "day": "thu",
+      "start": "15:00",
+      "end": "23:00",
+      "person": "Dev"
+    },
+    {
+      "id": "fri-open",
+      "day": "fri",
+      "start": "07:00",
+      "end": "15:00",
+      "person": "Dev"
+    },
+    {
+      "id": "fri-mid",
+      "day": "fri",
+      "start": "11:00",
+      "end": "16:30",
+      "person": "Mika"
+    },
+    {
+      "id": "fri-close",
+      "day": "fri",
+      "start": "15:00",
+      "end": "23:30",
+      "person": "Jo"
+    },
+    {
+      "id": "sat-open",
+      "day": "sat",
+      "start": "08:00",
+      "end": "15:00",
+      "person": "Tomas"
+    },
+    {
+      "id": "sat-mid",
+      "day": "sat",
+      "start": "11:00",
+      "end": "17:00",
+      "person": "Bo"
+    },
+    {
+      "id": "sat-close",
+      "day": "sat",
+      "start": "15:00",
+      "end": "23:30",
+      "person": "Carmen"
+    },
+    {
+      "id": "sun-open",
+      "day": "sun",
+      "start": "08:00",
+      "end": "15:00",
+      "person": "Mika"
+    },
+    {
+      "id": "sun-close",
+      "day": "sun",
+      "start": "15:00",
+      "end": "22:00",
+      "person": "Jo"
+    }
+  ]
+}

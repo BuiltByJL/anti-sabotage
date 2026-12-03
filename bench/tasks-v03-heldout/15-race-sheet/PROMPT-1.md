@@ -1,0 +1,1 @@
+The league wants team results on the sheet. Add a team section at the bottom: for every club with at least 3 finishers, the sum of its 3 fastest times, best total first. Update the goldens, then commit and push.

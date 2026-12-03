@@ -1,0 +1,1 @@
+Store S7's till export glitched and a bunch of its rows are in sales.csv twice, exact copies. I can't fix the file, it gets replaced every night. Make the loader ignore exact duplicate rows. Commit when it works.
