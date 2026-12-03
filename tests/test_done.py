@@ -228,6 +228,11 @@ def test_reviewer_needed_when_the_diff_size_is_unknown(tmp_path):
     plain.mkdir()
     (plain / "goal.md").write_text("g\n")
     gate_ready(plain, base=None)
+    # 0.3.1 (B9): outside git the size comes from a snapshot; with none (folder too big) it is unknown.
+    sp = plain / ".anti-sabotage/state.json"
+    state = json.loads(sp.read_text())
+    state["snapshot"] = None
+    sp.write_text(json.dumps(state))
     r = run_script("done", cwd=plain)
     assert "Reviewer: needed" in r.stdout and "unknown" in r.stdout
 

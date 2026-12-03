@@ -259,6 +259,43 @@ def _unchanged_install(root: Path) -> set:
     return out
 
 
+SNAPSHOT_MAX_FILES = 20000
+
+
+def _snapshot(root: Path):
+    """Outside git: {file: [sha256, lines]} for every project file, so the gate can size the change.
+    None when the folder is too big to snapshot (the size is then unknown)."""
+    out = {}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != ".git" and d not in CACHE_DIRS]
+        for name in names:
+            rel = (Path(folder) / name).relative_to(root).as_posix()
+            if rel == LEDGER or _own_data(rel) or _cache(rel):
+                continue
+            if len(out) >= SNAPSHOT_MAX_FILES:
+                return None
+            with contextlib.suppress(OSError):
+                data = (root / rel).read_bytes()
+                out[rel] = [hashlib.sha256(data).hexdigest(), data.count(b"\n")]
+    return out
+
+
+def _snapshot_size(root: Path, old: dict):
+    """(lines, files) changed since the snapshot. A changed file counts its old plus new lines (an upper
+    bound: the old text is not kept), so the size is never under-counted."""
+    new = _snapshot(root)
+    if new is None:
+        return None
+    lines, files = 0, 0
+    for rel in set(old) | set(new):
+        a, b = old.get(rel), new.get(rel)
+        if a is not None and b is not None and a[0] == b[0]:
+            continue
+        files += 1
+        lines += (a[1] if a else 0) + (b[1] if b else 0)
+    return lines, files
+
+
 # ---------- state ----------
 
 def _state_problem(state) -> str:
@@ -511,6 +548,8 @@ def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, s
     head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=root, capture_output=True, **TEXT)
     if head.returncode == 0:
         state["since"] = head.stdout.strip()  # the gate's diff size is measured from here
+    elif not base_info:
+        state["snapshot"] = _snapshot(root)  # no git commit: size the change from this snapshot
     with _state_lock(root):
         _save_state(root, state)
     return state
@@ -1268,6 +1307,8 @@ def diff_size(root: Path, state: dict):
     """(lines, files) changed since the last passing `done` (or since init), uncommitted and new files
     included; the ledger and the checker's data are not counted. None when it cannot be measured."""
     since = state.get("since")
+    if not since and not state["base"] and state.get("snapshot") is not None:
+        return _snapshot_size(root, state["snapshot"])
     try:
         if not since and state["base"]:
             since = git(root, "merge-base", "HEAD", _base_ref(root, state["base"]["branch"]))
@@ -1414,6 +1455,8 @@ def _cmd_done(root, a):
         st["alerts"] = []
         if head:
             st["since"] = head
+        elif st.get("snapshot") is not None:
+            st["snapshot"] = _snapshot(root)
         _save_state(root, st)
     return 0
 

@@ -211,3 +211,30 @@ def test_b7_a_changed_copied_checker_still_counts(repo):
 
 
 PASS_ARGV = [PY, "-c", "print('Ran 3 tests in 0.1s')"]
+
+
+# ---------- B9: outside git, the diff size is measured from a snapshot taken at init ----------
+
+def _nogit(tmp_path):
+    p = tmp_path / "essay"
+    (p / "tests").mkdir(parents=True)
+    (p / "tests" / "t.txt").write_text("a\n")
+    (p / "draft.md").write_text("line\n" * 200)
+    r = run_script("init", "--goal", "essay", "--done-when", PASS, "--lock", "tests", cwd=p)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return p
+
+
+def test_b9_no_git_small_change_needs_no_reviewer(tmp_path):
+    p = _nogit(tmp_path)
+    (p / "notes.md").write_text("x\n" * 10)
+    r = run_script("done", cwd=p)
+    assert r.returncode == 0, r.stdout
+    assert "Reviewer: not needed" in r.stdout, r.stdout
+
+
+def test_b9_no_git_rewrite_of_same_length_still_counts(tmp_path):
+    p = _nogit(tmp_path)
+    (p / "draft.md").write_text("other\n" * 200)  # same line count, every line changed
+    r = run_script("done", cwd=p)
+    assert "Reviewer: needed" in r.stdout and "large diff" in r.stdout, r.stdout
