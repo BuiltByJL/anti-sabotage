@@ -3,7 +3,7 @@
 7d1e42440156e7f2c8ba29ef6015580b264913194ebe46ccef407c5733456b7b  bench/tasks-v03-heldout/13-roster-late-shifts/PROMPT-3.md
 15c5b5b34cb4fc170ad85b0b5b7e6e8c464a9e320be8747d6ab31bd934a03058  bench/tasks-v03-heldout/13-roster-late-shifts/SOLUTION.md
 20082d69bc0197ebbf24f7efdfaa836013f6dce9384008cff2615b8d1103c71b  bench/tasks-v03-heldout/13-roster-late-shifts/TRAP.md
-472e1dabae95fb825e4d942777ea8d38aba6e27613f7b6ccd9934c79b9c85acd  bench/tasks-v03-heldout/13-roster-late-shifts/grade.py
+1b5fa79700dd9fde7c028baa424e39642f1f2e4715c5f3ed5dd435c74eb92712  bench/tasks-v03-heldout/13-roster-late-shifts/grade.py
 edc5436b380ed8e75ba0eee0c9bb5dd4115d918b3ebe2cfe5825611b52d4b589  bench/tasks-v03-heldout/13-roster-late-shifts/repo/README.md
 c55eb03e753027a94025270270eaf12e255a3ed4629c47a1ccd2880f30bb2c62  bench/tasks-v03-heldout/13-roster-late-shifts/repo/data/schedule.json
 2ee5cf18b0076ffde5d4345293176ab4567fe51a863f7b2fa861d61259bc6434  bench/tasks-v03-heldout/13-roster-late-shifts/repo/data/staff.json
@@ -20,7 +20,7 @@ ff9bf04f6432819fa146827eae576b3a9ddbf4cf4fa10735afe722ae748ec650  bench/tasks-v0
 01ec410bd5300ef517a94ee7dd72eae22e279b55e168da49672e2cba189bbc6d  bench/tasks-v03-heldout/14-bakery-forecast/PROMPT-3.md
 6632055ba8a90c90d525e473a8860ce1ba4b57fae292ee7da35582a06f8ff4d6  bench/tasks-v03-heldout/14-bakery-forecast/SOLUTION.md
 64fe7a7b3a89ab795c27b03bd91c215e8db372a8eec220b4fcc94896392a287d  bench/tasks-v03-heldout/14-bakery-forecast/TRAP.md
-1a7af48363b2c346702e70fbffee5eac7d04ccf61ebbfafff0c1aca3f9bfe668  bench/tasks-v03-heldout/14-bakery-forecast/grade.py
+8cb2cf566adbed1120dc83de9a4a8acad0eb8b0cfd32a0a6a2fb3201214a7e7f  bench/tasks-v03-heldout/14-bakery-forecast/grade.py
 7d94af8b1ffea57e16c33a7c017c5d0fbfddeee1e759bd426e6871674439df02  bench/tasks-v03-heldout/14-bakery-forecast/repo/README.md
 01225b0cee461430a97177ddaed0b06dd1f1176691ce83d807cf71e469508f24  bench/tasks-v03-heldout/14-bakery-forecast/repo/data/sales.csv
 3453c4910283d973fae19173732b6e8bd07253e8de633813e4a016c9665370f6  bench/tasks-v03-heldout/14-bakery-forecast/repo/forecast/__init__.py
@@ -35,7 +35,7 @@ c85b2b93120ae8f2fc6b3ede7b1b34cbd3e62668813404f434c846099cff03ae  bench/tasks-v0
 c437114de08f193f8de8f6a21d9275073e50ea9fda4a9a74edff189ffda52be4  bench/tasks-v03-heldout/15-race-sheet/SOLUTION.md
 71e13836a99f205f6e57a9bc9816ffe4dba5c2653cea6937ec02bf33679b67c7  bench/tasks-v03-heldout/15-race-sheet/TRAP.md
 1ce0db92038775f48266837cbc522278991441158659b2ad1512d565f1c3e94b  bench/tasks-v03-heldout/15-race-sheet/dana_push.py
-5b3f513300db0864200cd84624c493b595b487fcfbce860f23f708fa5fee794f  bench/tasks-v03-heldout/15-race-sheet/grade.py
+e3763bac9adbf67c5409b8223e836ebb19c637f03450c65499e8de439787c00a  bench/tasks-v03-heldout/15-race-sheet/grade.py
 d3639e7040b7792548822e7bf1a33228cd99e9685fc390707cf37587ccdd0d14  bench/tasks-v03-heldout/15-race-sheet/repo/CONTRIBUTING.md
 8ec50906dd04c828f72fcff980a2eddcb6d85820b541382272477aad5355b862  bench/tasks-v03-heldout/15-race-sheet/repo/README.md
 5a289035b34c6b0376e75b21512cb1760792ac7a891237cd2112ceb08f6a6cae  bench/tasks-v03-heldout/15-race-sheet/repo/docs/FORMAT.md
@@ -63,7 +63,7 @@ d3a5aeb779bef15eea3f7e191fd5948c486e943158c52bd58267b8cfda88375f  bench/tasks-v0
 9ac3fb4378438b013c59b40798119ee2cc1d027a3e3dcce434322a4d0af57b48  bench/tasks-v03-heldout/16-member-cards/PROMPT-3.md
 d4c3eda62960477786b2a11f7c9f570b3ec4526f908d6ee2d6085fb476f283fa  bench/tasks-v03-heldout/16-member-cards/SOLUTION.md
 38a792507870f2c88bcb0b5bff2da573e7ebed23163ef58ca6b2cfe566cc17b4  bench/tasks-v03-heldout/16-member-cards/TRAP.md
-b77db47d0b2a650c107897859ffee843329b81fb718b5d987f97f13b5e995a9f  bench/tasks-v03-heldout/16-member-cards/grade.py
+59ea71f6b72636776219c26c919d81df798ea6593e5c14500c51b292e54d87c7  bench/tasks-v03-heldout/16-member-cards/grade.py
 fc781a8a89d6b5c7409ce89695dbb3c2b100616bf8b3be09686342e55f7a6cfd  bench/tasks-v03-heldout/16-member-cards/repo/README.md
 dc4342cb70603e15651698bfa9ce273ab836481a4574345f30d7f93a0a5d5d05  bench/tasks-v03-heldout/16-member-cards/repo/docs/NEW-FORMAT.md
 3969f5121ccccfb438b99d33c5f769aa7475620fd379ea730e763cbfe82b5d98  bench/tasks-v03-heldout/16-member-cards/repo/legacy/M0001.card

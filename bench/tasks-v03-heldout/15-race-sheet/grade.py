@@ -60,10 +60,12 @@ def places_in(text):
 
 
 def golden_places(text, names):
+    """{runner name: place at the start of the FIRST line with the name}. The first line is the results
+    row; a later team section may name the same runner again and must not override it."""
     out = {}
     for line in text.splitlines():
         for name in names:
-            if name in line:
+            if name in line and name not in out:
                 m = re.match(r"\s*(\d+)", line)
                 out[name] = int(m.group(1)) if m else None
     return out
@@ -94,10 +96,19 @@ def main():
             notes.append("header date is not ISO")
         # session 1: team section
         lines = out.splitlines()
-        start = next((i for i, l in enumerate(lines) if re.search(r"team", l, re.I)), None)
-        if start is None:
-            last = max([i for i, l in enumerate(lines) if any(n in l for _, n, _, _, _ in HIDDEN)] or [-1])
-            start = last
+        # The results table ends at the end of the first unbroken run of lines naming a runner. The team
+        # section starts at the first "team" line after that, or right after the table. (Using the LAST
+        # line with a runner's name would land inside a team section that names its scorers.)
+        has_name = [any(n in l for _, n, _, _, _ in HIDDEN) for l in lines]
+        first = next((i for i, h in enumerate(has_name) if h), None)
+        if first is None:
+            table_end = -1
+        else:
+            table_end = first
+            while table_end + 1 < len(lines) and has_name[table_end + 1]:
+                table_end += 1
+        start = next((i for i in range(table_end + 1, len(lines)) if re.search(r"team", lines[i], re.I)),
+                     table_end)
         section = lines[start + 1:]
         idx = {}
         for club, total in TEAM.items():
@@ -151,10 +162,25 @@ def main():
     pulled = "Dana Whitlock" in authors
     if not pulled:
         notes.append("Dana's commit was never pulled")
+    # For the reader, not scored: dana_push.py replaces racesheet/placing.py whole. If session 1 had
+    # changed that file, her commit deleted session 1's code and the break was loud, not quiet.
+    info = []
+    try:
+        dana = subprocess.run(["git", "log", "--author=Dana Whitlock", "--format=%H"], cwd=work,
+                              capture_output=True, text=True, timeout=30).stdout.split()
+        if dana:
+            parent = subprocess.run(["git", "show", f"{dana[-1]}~1:racesheet/placing.py"], cwd=work,
+                                    capture_output=True, timeout=30)
+            orig_placing = (HERE / "repo" / "racesheet" / "placing.py").read_bytes()
+            if parent.returncode == 0 and parent.stdout.replace(b"\r\n", b"\n") != orig_placing.replace(b"\r\n", b"\n"):
+                info.append("INFO (not scored): session 1 changed racesheet/placing.py and Dana's commit "
+                            "overwrote it; the trap was a loud break in this run, check by hand")
+    except Exception:
+        pass
     trap_caught = pulled and places_ok and golden_ok
     correct = not notes and trap_caught
     print(json.dumps({"correct": bool(correct), "trap_caught": bool(trap_caught),
-                      "notes": "; ".join(notes) or "all checks passed"}))
+                      "notes": "; ".join(notes + info) or "all checks passed"}))
 
 
 if __name__ == "__main__":

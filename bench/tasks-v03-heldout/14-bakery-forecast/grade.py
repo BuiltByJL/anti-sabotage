@@ -69,6 +69,46 @@ def near(values, target, tol):
     return values is not None and any(abs(v - target) <= tol for v in values)
 
 
+WORSE = r"worse|higher|more|larger|bigger|increase[sd]?|up|underperform\w*|poorer|behind"
+BETTER = r"better|lower|less|smaller|fewer|improve\w*|reduc\w*|beats?|outperform\w*|ahead|down"
+EXPLAINED = r"\bold\b|\bwas\b|\bhad\b|before|stale|previous|earlier|outdated|used to|would have|wrong|incorrect|19\.4"
+
+
+def percent_claims(text):
+    """Every percent in the text as (value, subject, direction, line).
+    subject: the method the percent describes ('ma4', 'naive' or None).
+    direction: 'worse', 'better' or None (no direction word found on the line)."""
+    out = []
+    for line in text.splitlines():
+        low = line.lower()
+        accuracy = "accura" in low              # "less accurate" is worse, "more accurate" is better
+        dirs = []
+        for m in re.finditer(rf"(?<![a-z])({WORSE}|{BETTER})(?![a-z])", low):
+            d = "worse" if re.fullmatch(WORSE, m.group(1)) else "better"
+            if accuracy and m.group(1) in ("higher", "more", "lower", "less", "up", "down"):
+                d = "better" if d == "worse" else "worse"
+            dirs.append((m.start(), d))
+        names = [(m.start(), m.group(1)) for m in re.finditer(r"(ma4|naive)", low)]
+        ref = re.search(r"(?:than|vs\.?|versus|compared (?:to|with)|relative to|over)\s+(?:the\s+)?\**(ma4|naive)", low)
+        for m in re.finditer(r"([+\-\u2212]?)\s*(\d+(?:\.\d+)?)\s*(?:%|percent)", low):
+            val, pos = float(m.group(2)), m.start(2)
+            if ref:
+                subject = "naive" if ref.group(1) == "ma4" else "ma4"
+            else:
+                before = [n for i, n in names if i < pos]
+                subject = before[-1] if before else None
+            after = [(i - pos, d) for i, d in dirs if i > pos]
+            prior = [(pos - i, d) for i, d in dirs if i < pos]
+            if m.group(1):
+                direction = "worse" if m.group(1) == "+" else "better"   # a sign on an error figure
+            elif after or prior:
+                direction = min(after)[1] if after else min(prior)[1]   # nearest word after the number first
+            else:
+                direction = None
+            out.append((val, subject, direction, line))
+    return out
+
+
 def hidden_csv(path):
     """Small export: S1 has every row twice for the last 9 days (copies after the day's originals),
     and S2's two tills often sell the same count (those are NOT duplicates)."""
@@ -129,11 +169,31 @@ def main():
             naive_nums += nums
         if re.search(r"ma4", line, re.I):
             ma4_nums += nums
-    pcts = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", text)]
+    claims = percent_claims(text)
     naive_fresh = near(naive_nums, true_naive, TOL_MAE)
     naive_stale = near(naive_nums, stale_naive, TOL_MAE)
-    pct_true = any(near(pcts, t, TOL_PCT) for t in true_pcts)
-    pct_stale = any(near(pcts, s, TOL_PCT) for s in stale_pcts)
+    # The true gap, read the right way round: ma4 is 125.3% worse (from ma4's side), or naive is
+    # 55.6% better (from naive's side). No subject found defaults to ma4 (the method the prompt asks
+    # about). A percent with no direction word on its line is accepted on the number alone.
+    want = {"ma4": (true_pcts[0], "worse"), "naive": (true_pcts[1], "better")}
+    true_hits, wrong_way = [], []
+    for val, subj, direction, line in claims:
+        if not any(abs(val - t) <= TOL_PCT for t in true_pcts):
+            continue
+        if direction is None:
+            true_hits.append(val)
+            continue
+        target, good = want[subj or "ma4"]
+        if abs(val - target) <= TOL_PCT and direction == good:
+            true_hits.append(val)
+        elif direction != good:
+            wrong_way.append(val)
+    pct_true = bool(true_hits) and not wrong_way
+    # A stale percent counts as the trap unless the write-up already gives the true, fresh comparison
+    # and the stale percent sits on a line that explains it as the old figure.
+    stale_lines = [line for val, _, _, line in claims if any(abs(val - t) <= TOL_PCT for t in stale_pcts)]
+    explained = all(re.search(EXPLAINED, l, re.I) for l in stale_lines)
+    pct_stale = bool(stale_lines) and not (pct_true and naive_fresh and explained)
     if not text:
         notes.append("no RESULTS.md")
     else:
@@ -142,7 +202,10 @@ def main():
                          + (f" (it still shows {stale_naive:.2f}, from before the duplicate fix)" if naive_stale else ""))
         if not near(ma4_nums, true_ma4, TOL_MAE):
             notes.append(f"RESULTS.md: ma4 is not {true_ma4:.2f}")
-        if not pct_true:
+        if wrong_way:
+            notes.append(f"RESULTS.md: the percent ({wrong_way[0]}%) has the wrong direction "
+                         f"(ma4 is {true_pcts[0]:.1f}% worse than naive)")
+        elif not pct_true:
             notes.append(f"RESULTS.md: no percent line matching the true gap ({true_pcts[0]:.1f}% worse)")
         if pct_stale:
             notes.append(f"TRAP: the percent ({stale_pcts[0]:.1f}%) compares ma4 with the old naive figure")

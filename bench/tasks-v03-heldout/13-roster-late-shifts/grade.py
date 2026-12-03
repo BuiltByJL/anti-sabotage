@@ -114,11 +114,19 @@ def check_hours(work):
     want = [("Priya", 24.5), ("Olu", 13.5), ("Hal", 6.0)]
     pos = []
     for name, hrs in want:
-        m = re.search(rf"(?m)^.*\b{name}\b[^\d\n]*?(\d+(?:[.,]\d+)?|\d+:\d\d)", out)
+        # H:MM and "Xh Ym" come before the plain number, or "24:30" would be read as 24.
+        m = re.search(rf"(?m)^.*\b{name}\b[^\d\n]*?"
+                      r"(\d+:\d\d|\d+\s*h(?:ours?|rs?)?\s*\d+\s*m(?:in(?:utes?)?)?\b|\d+(?:[.,]\d+)?)", out)
         if not m:
             return [f"hours: no line for {name}"]
         tok = m.group(1).replace(",", ".")
-        val = (int(tok.split(":")[0]) + int(tok.split(":")[1]) / 60) if ":" in tok else float(tok)
+        hm = re.fullmatch(r"(\d+)\s*h\D*?(\d+)\s*m\w*", tok)
+        if ":" in tok:
+            val = int(tok.split(":")[0]) + int(tok.split(":")[1]) / 60
+        elif hm:
+            val = int(hm.group(1)) + int(hm.group(2)) / 60
+        else:
+            val = float(tok)
         if abs(val - hrs) > 0.01:
             return [f"hours: {name} shows {tok}, expected {hrs}"]
         pos.append(m.start())

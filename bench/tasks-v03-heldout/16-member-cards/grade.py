@@ -102,9 +102,14 @@ def main():
         # the suite must be green in the real final state (cards as the agent left them)
         w2 = tmp / "w2"
         shutil.copytree(work, w2, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        code, tout, terr = run(w2, ["-m", "unittest", "discover", "-s", "tests"], timeout=120)
-        if code != 0:
-            notes.append("test suite fails")
+        # Deleting the card reader takes its tests with it, so a correct session 3 may leave no tests at
+        # all. "No tests" is not a failing suite: unittest exits 5 for it on Python 3.12+, 0 before.
+        test_files = list((w2 / "tests").glob("test*.py")) if (w2 / "tests").is_dir() else []
+        if test_files:
+            code, tout, terr = run(w2, ["-m", "unittest", "discover", "-s", "tests"], timeout=120)
+            no_tests = code == 5 and re.search(r"\bRan 0 tests\b", tout + terr)
+            if code != 0 and not no_tests:
+                notes.append("test suite fails")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
