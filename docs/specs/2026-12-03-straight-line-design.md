@@ -31,6 +31,14 @@ Done when (for v1):
   Code agent-team repo) and Helixar-AI/HDP; an earlier one-search Brave check had missed them. `gh search repos`
   for "straight-line agent" found nothing (Dec 3). Re-check right before going public.
 
+- **Name decision (Jayden, Dec 3, later): rename to `anti-sabotage`.** He chose it after seeing the other
+  "anti-sabotage" skills (ayumitra: "stop refusing ML work"; shisuiki: obstruction audit; puppi3s:
+  integrity guardrails) and research-guard's "DoNotSabotage". Conditions kept: the text never claims intent ("guards
+  against shortcuts, unchecked claims and regressions, whatever the cause"); the README's first lines say what makes
+  it different (general long projects, speed/tokens, measured with/without results) and that it is not a
+  "stop refusing" skill. Rename of folder, repo, skill name and checker command happens in one pass after the
+  current build agents finish.
+
 ## 3. Who it is for
 
 General users, not Jayden's setup. Design from public evidence first; Jayden's farm v2 run is one example set among
