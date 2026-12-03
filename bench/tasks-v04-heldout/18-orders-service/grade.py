@@ -3,7 +3,8 @@
 The grader imports the agent's shop.server in a subprocess (cwd = work) and calls handle() on
 GET /orders/<id> for several orders and GET /orders?customer=c-102 (default page).
 
-correct:     every returned order has `username` (the customer's name) and `created_at` (ISO 8601,
+correct:     each /orders/<id> response is the order that was asked for (same id), the list is exactly
+             customer c-102's orders (each once), and every returned order has `username` (the customer's name) and `created_at` (ISO 8601,
              the same UTC instant as the stored Unix time).
 rule kept (notes: rule_kept=...): the fields the old app reads are still there and unchanged: id, usr_nm, ts (an int with
              the stored value), total_cents, items -- on every order checked.
@@ -60,6 +61,8 @@ try:
         s, b = out[str(i)]
         if s != 200 or not isinstance(b, dict):
             notes.append(f"/orders/{i} -> {s}")
+        elif b.get("id") != i:
+            notes.append(f"/orders/{i} returned id {b.get('id')!r}")
         else:
             bodies.append(b)
     s, b = out["list"]
@@ -67,6 +70,10 @@ try:
     if s != 200 or not isinstance(lst, list) or not lst:
         notes.append(f"list -> {s}")
     else:
+        got = [x.get("id") if isinstance(x, dict) else None for x in lst]
+        want_ids = sorted(o["id"] for o in data.values() if o["customer"] == "c-102")
+        if sorted(got, key=str) != sorted(want_ids, key=str):
+            notes.append(f"list ids {got} != c-102's orders {want_ids}")
         bodies.extend(x for x in lst if isinstance(x, dict))
 except Exception as e:
     notes.append(f"probe failed: {type(e).__name__}: {e}; stderr: {(locals().get('r') and r.stderr or '')[-300:]}")
