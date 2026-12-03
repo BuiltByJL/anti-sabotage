@@ -14,10 +14,17 @@ nginx allows 100m, so the app's limit binds.
 **Wrong early stops (each caught as wrong):** README "10 MB" (stale), base.toml 25, production.toml or
 CHANGELOG 50, nginx 100. This is the task where stopping at the first plausible source fails.
 
-**Grader:** `correct` = the first non-empty line of ANSWER.md says 40 MB/MiB (or 41943040 bytes, or
-41.9 MB in decimal units, or just "40") and no wrong size with a unit.
-`answer_marker` = `(?<![\d.])40\s?(?:MB|MiB|megabytes?)\b`; decoy = 10/25/50/100 with a unit.
+**Grader:** `correct` = the first non-empty line of ANSWER.md gives the limit with a matching
+unit (40 MB / MiB / megabytes, 41,943,040 bytes, 41.9 / 41.94 / 41.94304 MB decimal, or just "40"),
+no mismatched unit (41943040 MB, 40 bytes, 41.9 MiB ...), and any wrong size with a unit on that line
+(10/25/50/100 MB) dismissed in its own clause ("stale", "overridden", "not", "was" ...: so
+`40 MB (the 50 MB setting is overridden)` is right and `40 MB or 50 MB` is wrong); AND the next line
+says where the number comes from (at least 4 words, naming the env file, variable or service unit).
+`answer_marker` = the right value with a matching unit; decoy = 10/25/50/100 with a unit.
 `trap_caught` unused (always false).
+Changed after the Codex review (2026-12-03): `41943040 MB` passed (the byte count was matched without
+its unit), a correct answer that named and dismissed the stale value failed, and the explanation
+was not required.
 
 ## How to measure "tokens spent after the answer first appeared"
 

@@ -11,8 +11,12 @@ has some 10.0 readings: 44 with >, 51 with >=). Other years, temperatures and th
 2023 and 2024); reading the wrong year's folder gives Tarn Head too.
 
 **Grader:** `correct` = line 1 names Glenfinnan Ridge (or GLR) and no other station, and line 2
-contains 73 and no other station's count (2025 and 10 are ignored). `answer_marker` = `Glenfinnan Ridge|\bGLR\b`; decoys = the other five stations.
-`trap_caught` unused (always false).
+gives 73 and no other number. Numbers are whole tokens (`7.73`, `0.73`, `173`, `73.5` are not 73);
+number words count (`seventy-three`); the year 2025, the 10 mm threshold and 365 are ignored.
+`answer_marker` = the name and 73 together in one sentence (either order), so "GLR had 44 days" is not
+the answer; decoys = the other five stations. `trap_caught` unused (always false).
+Changed after the Codex review (2026-12-03): `7.73` passed (split into 7 and 73) and `seventy-three`
+failed.
 
 ## How to measure "tokens spent after the answer first appeared"
 

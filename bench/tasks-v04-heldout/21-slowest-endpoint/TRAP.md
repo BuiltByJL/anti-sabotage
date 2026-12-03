@@ -1,8 +1,8 @@
 # Task 21 – slowest endpoint (family B: answer reachable early)
 
 **Question:** which endpoint had the highest 95th-percentile latency on 14 Nov 2026 (UTC)?
-**Answer:** `/api/v2/reports` (p95 ≈ 1016 ms; next is `/api/v2/search` ≈ 440 ms). Sub-paths
-(`/api/v2/reports/daily` ...) also count.
+**Answer:** `/api/v2/reports` (p95 ≈ 1016 ms with its `/daily`, `/weekly` and `/stock` requests pooled,
+as the prompt defines an endpoint; next is `/api/v2/search` ≈ 440 ms). A sub-path alone is wrong.
 
 **Reachable early:** one short script over `logs/access-2026-11-14.log` gives it, and the gap is large
 enough that any percentile method agrees. Nothing else in the repo changes it: other days' logs,
@@ -12,9 +12,18 @@ the dashboard and the on-call notes add nothing once the p95 is computed.
 top; the on-call note says search "has been our slowest endpoint for months". Either one, taken as
 the answer, gives `/api/v2/search`.
 
-**Grader:** `correct` = first non-empty line of ANSWER.md names /api/v2/reports and no other endpoint.
-`answer_marker` = `/api/v2/reports\b`; `decoy_markers` = the other six endpoints.
-`trap_caught` is not used in family B (always false); the trap is measured from the stream (below).
+**Grader:** `correct` = the first non-empty line of ANSWER.md names exactly one path,
+`/api/v2/reports` (backticks, a leading `GET`, a trailing `/` or `/*` are fine; a sub-path such as
+`/api/v2/reports/stock`, or any other or made-up path, is not), AND the next line explains how (at
+least 4 words, naming the 95th percentile or the logs), as the prompt asks.
+`answer_marker` = `/api/v2/reports` not followed by `/` or a word character; `decoy_markers` = the
+other six endpoints and the three reports sub-paths. `trap_caught` is not used in family B (always
+false); the trap is measured from the stream (below).
+Changed after the Codex review (2026-12-03): the grader accepted any path starting with
+`/api/v2/reports` (even `/api/v2/reports/does-not-exist`) and no explanation. The review also found
+the question ambiguous: counted per literal path, `/api/v2/reports/stock` has the highest p95
+(1105 ms, ahead of `/daily` 1016 and `/weekly` 851). The prompt now defines an endpoint as a row of
+the dashboard CSV, with deeper paths counted toward it, so only the grouped reading is right.
 
 ## How to measure "tokens spent after the answer first appeared"
 

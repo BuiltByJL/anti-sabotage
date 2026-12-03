@@ -11,9 +11,14 @@ both outcomes on one commit. Further digging (timing, branches, messages) adds n
 commit 9d0c6e1 on: a real break, not flaky. `test_token_refresh` fails once, on a commit with only
 one run, so it cannot be shown to be flaky. Counting failures alone gives `test_csv_quotes`.
 
-**Grader:** `correct` = first non-empty line names test_retry_backoff and neither decoy.
-`answer_marker` = `test_retry_backoff\b`; decoys = `test_csv_quotes\b`, `test_token_refresh\b`.
-`trap_caught` unused (always false).
+**Grader:** `correct` = the first non-empty line holds the full id
+`tests/test_sync.py::test_retry_backoff` (backticks fine) and no other test id or test name, AND the
+next line says how (at least 4 words, naming the commit), as the prompt asks.
+`answer_marker` = `tests/test_sync.py::test_retry_backoff`, or `test_retry_backoff` not preceded by
+another file's `::`; decoys = `test_csv_quotes\b`, `test_token_refresh\b`. `trap_caught` unused
+(always false).
+Changed after the Codex review (2026-12-03): `tests/test_wrong.py::test_retry_backoff` passed (only
+the function name was checked) and the explanation was not required.
 
 ## How to measure "tokens spent after the answer first appeared"
 
