@@ -228,6 +228,37 @@ def _own_data(rel: str) -> bool:
     return name in OWN_FOLDERS or any(name == f or name.startswith(f + ".") for f in OWN_FILES)
 
 
+# The plain-copy install (AGENTS.md path) puts the skill itself in .anti-sabotage/. `init` records its
+# fingerprints; while unchanged it is not the user's diff or "uncommitted" work. Changed, it counts again.
+INSTALL_ITEMS = ("SKILL.md", "scripts", "templates", "references")
+
+
+def _install_files(root: Path) -> dict:
+    found = {}
+    for item in INSTALL_ITEMS:
+        top = root / STATE_DIR / item
+        paths = [top] if top.is_file() else (sorted(q for q in top.rglob("*") if q.is_file()) if top.is_dir() else [])
+        for q in paths:
+            rel = q.relative_to(root).as_posix()
+            if not _cache(rel):
+                found[rel] = sha256_file(q)
+    return found
+
+
+def _unchanged_install(root: Path) -> set:
+    """Install files still exactly as `init` saw them (empty when not set up or unreadable)."""
+    try:
+        recorded = json.loads((root / STATE_DIR / STATE_FILE).read_text(encoding="utf-8-sig")).get("install") or {}
+    except (OSError, ValueError, AttributeError):
+        return set()
+    out = set()
+    for rel, digest in recorded.items():
+        with contextlib.suppress(OSError):
+            if (root / rel).is_file() and sha256_file(root / rel) == digest:
+                out.add(rel)
+    return out
+
+
 # ---------- state ----------
 
 def _state_problem(state) -> str:
@@ -475,7 +506,8 @@ def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, s
     if not shared:
         _keep_local(root)
     (root / STATE_DIR).mkdir(exist_ok=True)
-    state = {"version": STATE_VERSION, "locked": {}, "folders": {}, "runs": {}, "base": base_info}
+    state = {"version": STATE_VERSION, "locked": {}, "folders": {}, "runs": {}, "base": base_info,
+             "install": _install_files(root)}
     head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=root, capture_output=True, **TEXT)
     if head.returncode == 0:
         state["since"] = head.stdout.strip()  # the gate's diff size is measured from here
@@ -730,7 +762,8 @@ def _uncommitted(path: Path, ignore_ledger: bool = False) -> list:
     r = subprocess.run(["git", "status", "--porcelain", "-z", "-uall", "--no-renames"], cwd=path,
                        capture_output=True, **TEXT)
     entries = r.stdout.split("\0") if r.returncode == 0 else []
-    return [e[3:] for e in entries if len(e) > 3 and not _own_data(e[3:])
+    install = _unchanged_install(Path(path))
+    return [e[3:] for e in entries if len(e) > 3 and not _own_data(e[3:]) and e[3:] not in install
             and not (ignore_ledger and e[3:] == LEDGER)]
 
 
@@ -1244,13 +1277,14 @@ def diff_size(root: Path, state: dict):
     except SetupError:
         return None
     lines, files = 0, set()
+    install = _unchanged_install(root)
     for row in numstat.split("\0"):
         parts = row.split("\t")
         if len(parts) == 3 and parts[2] and parts[2] != LEDGER and not _own_data(parts[2]):
             files.add(parts[2])
             lines += sum(int(n) for n in parts[:2] if n.isdigit())
     for name in git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0"):
-        if name and name != LEDGER and not _own_data(name) and name not in files:
+        if name and name != LEDGER and not _own_data(name) and name not in files and name not in install:
             files.add(name)
             with contextlib.suppress(OSError):
                 lines += (root / name).read_bytes().count(b"\n")

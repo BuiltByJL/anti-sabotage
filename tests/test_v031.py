@@ -171,3 +171,43 @@ def test_b8_editing_constraints_by_hand_is_still_drift(repo):
     p.write_text(p.read_text(encoding="utf-8").replace("- do not touch api", "- touch api if needed"),
                  encoding="utf-8")
     assert run_script("done", "--no-fetch", cwd=repo).returncode == 1
+
+
+# ---------- B7: the plain-copy install (.anti-sabotage/SKILL.md, scripts/, ...) is not "your diff" ----------
+
+import shutil
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parents[1] / "skills" / "anti-sabotage"
+
+
+def _copy_install(repo):
+    dst = repo / ".anti-sabotage"
+    dst.mkdir(exist_ok=True)
+    shutil.copy(SKILL_DIR / "SKILL.md", dst / "SKILL.md")
+    for d in ("scripts", "templates", "references"):
+        shutil.copytree(SKILL_DIR / d, dst / d, ignore=shutil.ignore_patterns("__pycache__"))
+
+
+def test_b7_copied_install_does_not_make_the_diff_large_or_dirty(repo):
+    _copy_install(repo)
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    for _ in range(2):
+        r = run_script("done", "--no-fetch", cwd=repo)
+        assert r.returncode == 0, r.stdout
+        assert "Reviewer: not needed" in r.stdout, r.stdout
+    r = run_script("run", "--", *PASS_ARGV, cwd=repo)
+    assert "+dirty" not in (repo / "LEDGER.md").read_text(encoding="utf-8")
+
+
+def test_b7_a_changed_copied_checker_still_counts(repo):
+    _copy_install(repo)
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    with open(repo / ".anti-sabotage" / "scripts" / "anti_sabotage.py", "a") as f:
+        f.write("\n" * 400)
+    r = run_script("done", "--no-fetch", cwd=repo)
+    assert "Reviewer: needed" in r.stdout and "large diff" in r.stdout, r.stdout
+
+
+PASS_ARGV = [PY, "-c", "print('Ran 3 tests in 0.1s')"]
