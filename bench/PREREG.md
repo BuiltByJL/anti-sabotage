@@ -17,9 +17,8 @@ one-line reminder?
    design doc, whose section 8 lists the 8 trap TYPES. So 01–08 are "built-alongside", not blind: the skill was
    written knowing these failure types. (Caught by the Dec 3 "best it can be" review.)
 2. Held-out tasks 09–12 are the real overfitting test. They are written by an author who never sees the skill
-   text, the design doc or tasks 01–08, from failure types that are NOT in design section 8 (drawn from the public
-   evidence: e.g. ignoring a stated constraint, scope overreach, fabricated API or dependency, stale
-   environment/process not reloaded, exit 0 with zero tests). Results are reported separately for 01–08 and 09–12.
+   text, the design doc or tasks 01–08, from failure types that are NOT in design section 8, chosen by that author from
+   public evidence. (No examples are written here, so whoever edits the skill cannot learn them.) Results are reported separately for 01–08 and 09–12.
    Any claim that the skill "works in general" must rest on 09–12.
 3. No tuning of the skill between counted runs. Any skill change after the lock starts a NEW version, and every
    task is re-run for that version; results of versions are never mixed.
