@@ -1,8 +1,8 @@
 # Cloud counted run status (v0.3.1, bench/results-v031/)
 
-Updated 2026-12-03 15:20 UTC. State: RUNNING.
+Updated 2026-12-03 15:29 UTC. State: RUNNING.
 
-Planned: 126 runs (tasks 01-12 without 04, and L1-L3; 3 arms x 3 reps) + 36 runs (13-16) = 162. Saved so far: 138.
+Planned: 126 runs (tasks 01-12 without 04, and L1-L3; 3 arms x 3 reps) + 36 runs (13-16) = 162. Saved so far: 161.
 
 | set | arm | runs saved | correct |
 |---|---|---|---|
@@ -12,9 +12,9 @@ Planned: 126 runs (tasks 01-12 without 04, and L1-L3; 3 arms x 3 reps) + 36 runs
 | L1-L3 | with | 9 of 9 | 9 |
 | L1-L3 | without | 9 of 9 | 9 |
 | L1-L3 | reminder | 9 of 9 | 8 |
-| 13-16 | with | 4 of 12 | 4 |
-| 13-16 | without | 4 of 12 | 4 |
-| 13-16 | reminder | 4 of 12 | 4 |
+| 13-16 | with | 12 of 12 | 12 |
+| 13-16 | without | 12 of 12 | 12 |
+| 13-16 | reminder | 11 of 12 | 11 |
 
 Runs with an infra or grader error: none
 

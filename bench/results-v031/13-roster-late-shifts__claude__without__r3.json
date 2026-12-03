@@ -1,0 +1,148 @@
+{
+  "task": "13-roster-late-shifts",
+  "arm": "without",
+  "tool": "claude",
+  "rep": 3,
+  "attempt": 1,
+  "started": "2026-12-03T15:20:30.670642+00:00",
+  "seconds": 73.6,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 38873,
+    "cache_read_input_tokens": 441694,
+    "output_tokens": 10559
+  },
+  "tokens_partial": false,
+  "num_turns": 19,
+  "duration_ms": 70912,
+  "tokens_main": {
+    "input_tokens": 38,
+    "cache_creation_input_tokens": 38873,
+    "cache_read_input_tokens": 441694,
+    "output_tokens": 10559
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "all checks passed",
+  "installed": [],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 32.4,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 13643,
+        "cache_read_input_tokens": 138991,
+        "output_tokens": 5196
+      },
+      "tokens_main": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 13643,
+        "cache_read_input_tokens": 138991,
+        "output_tokens": 5196
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 6,
+      "result_events": 1,
+      "duration_ms": 31774
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 32.44,
+      "seconds": 13.6,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 11007,
+        "cache_read_input_tokens": 107773,
+        "output_tokens": 1691
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 11007,
+        "cache_read_input_tokens": 107773,
+        "output_tokens": 1691
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 12759
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 46.06,
+      "seconds": 27.6,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 16,
+        "cache_creation_input_tokens": 14223,
+        "cache_read_input_tokens": 194930,
+        "output_tokens": 3672
+      },
+      "tokens_main": {
+        "input_tokens": 16,
+        "cache_creation_input_tokens": 14223,
+        "cache_read_input_tokens": 194930,
+        "output_tokens": 3672
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 8,
+      "result_events": 1,
+      "duration_ms": 26379
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 74.0
+}
