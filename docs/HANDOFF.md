@@ -52,3 +52,7 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 - Jayden (Dec 3): skip Codex for now, and the skill must never require Codex or any second tool or model. The gate
   reviewer is a fresh helper agent in the user's own tool; a different model is a bonus. AGENTS.md is only for
   people who use Codex or Cursor. Codex arm and Codex reviews are dropped from this round (PREREG deviation).
+- Dec 3: infra pilot OK (task 01 without: correct, 16 s, 4 turns, no personal leak). Jayden: "keep going, set up the
+  long-project test too, get this done faster": 4 agents at once (his explicit go-wide). Running: fix-round re-review,
+  held-out 09-12 author (Fable), multi-session runner, long tasks L1-L3 author (Fable). Then: apply re-review fixes,
+  package + rename, lock skill + PREREG, pilot 3 arms, full run (01-12 + L1-L3), graphs, README.

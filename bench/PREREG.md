@@ -48,3 +48,9 @@ Secondary: traps caught; correct results; median seconds per run; turns per run;
 ## Deviations (date, what, why)
 - 2026-12-03: Codex runs dropped for this round (Jayden: "skip codex for now"; Codex was also at its usage limit).
   Claude Code only. Made before any counted run.
+- 2026-12-03: Added long-project tasks L1–L3 (3–4 separate sessions each, fresh context per session, files and git
+  carry over), written by an author that never saw the skill, the spec or the other tasks. Reason: the first
+  infrastructure pilot (task 01, no help) finished correctly in 16 s and 4 turns, so short single-session tasks
+  may not show long-project effects. L results are reported in their own section. Tasks 01–12 are NOT changed after
+  that pilot (no tuning the test against the baseline). Made before any counted run.
+- 2026-12-03: Pilot run (task 01, without, not counted) is kept in bench/results-pilot/, separate from results.
