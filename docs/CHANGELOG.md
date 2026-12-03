@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.4.0 (2026-12-03): rules kept by machine, tiny core, heavy checks on demand
+
+Spec: docs/specs/2026-12-03-v04-spec.md. Council: docs/council/2026-12-03-v04-verdict.md. Not tested yet: the
+counted test against `without` and `reminder` on new blind tasks is a separate step.
+
+### Added
+- **Hooks (Claude Code plugin, `hooks/hooks.json`; `scripts/anti_sabotage_hook.py`, standard library only).**
+  `UserPromptSubmit` appends each user message with a UTC timestamp to `.anti-sabotage/requests.md` and prints
+  nothing. `SessionStart` (every source) prints the sentences of past messages that read as standing rules
+  (never / always / don't / must / from now on / for all the work / every time / keep it ...), dated, newest last,
+  repeats shown once, questions and code lines skipped, capped at 25 lines and 1,600 characters (about 400 tokens),
+  with a line saying how many older ones are not shown. Nothing when there are none. Any error: prints nothing,
+  exits 0, so a hook never blocks or fails a session. Both log files are added to `.git/info/exclude`.
+- **`check rules`** lists the rules; `rules add "<words>"` adds one by hand; `rules drop <number or text>
+  --user-said "<words>"` drops one and keeps the user's words in `.anti-sabotage/rules.md` (no words: exit 2). A
+  rule said again after a drop is back. `status` and the cheat sheet show the rules. A checker copied without the
+  hook file still runs; `rules` then exits 2 and says what is missing.
+- `bench/run.py`: the `with` arm writes project `.claude/settings.json` hooks built from `hooks/hooks.json`, pointing
+  at the skill copied into `.claude/skills/` (runs use `--setting-sources project`). `without` and `reminder`
+  unchanged.
+
+### Changed
+- SKILL.md body 1,300-word budget -> 300 (now under 300); AGENTS.md 700 -> 200. The always-on core: keep the
+  standing rules and re-read them before anything that cannot be undone; run the tests before saying done and say
+  what you did not check; stop once the brief's question is answered and checked (trial, measured separately);
+  fetch before any push or merge.
+- Rules 1-8, the checker table, modes, reviewer, dead ends, helpers, claims and red flags moved unchanged to
+  `references/on-demand.md`, read only before a merge, shared push, submit or publish, or when asked. Small jobs
+  run no setup. The checker's behaviour (every 0.3.1 fix) is unchanged.
+- AGENTS.md tells Codex / Cursor to read `.anti-sabotage/requests.md` at session start and to record a rule with
+  `check rules add` (no hooks there). README says capture is automatic only in Claude Code.
+- `requests.md` and `rules.md` are the checker's own data: never locked, searched or counted in the diff.
+
+### Changed tests
+- tests/test_skill_text.py: word limits 300 / 200; 3 shared core rules instead of 8; the kept protections are
+  checked in `references/on-demand.md`; new checks for the core phrases, the on-demand pointer, the AGENTS.md
+  session-start line and the README line.
+- tests/test_portability.py: `rules` in the command list; the encoding checks also scan the hook script; version.
+
+### Checked
+- `claude plugin validate .` (Claude Code 2.1.335): passed; one advice-level warning, no plugin icon.
+- Real Claude Code 2.1.335, `claude -p --setting-sources project` with the bench-style project hooks, two sessions in
+  a scratch repo: the first message was logged; the second session quoted the rule the hook showed.
+
+SKILL-LOCK.sha256 refreshed (now also the hook script, on-demand.md and hooks/hooks.json). PREREG and task locks
+untouched.
+
 ## 0.3.1 (2026-12-03): fixes from the fresh review
 
 Source: docs/reviews/2026-12-03-v03-review.md. Each fix has a test in tests/test_v031.py that failed first.
