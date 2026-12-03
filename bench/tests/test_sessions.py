@@ -179,7 +179,8 @@ def test_raw_stdout_keeps_every_session(tmp_path):
 OLD_KEYS = {"task", "arm", "tool", "rep", "attempt", "started", "seconds", "exit", "timed_out",
             "timeout_s", "timeout_defaulted", "tokens", "num_turns", "duration_ms", "correct",
             "trap_caught", "grade_error", "infra_error", "infra_reasons", "events", "notes",
-            "installed", "skill_version", "skill_source_version", "agent_cmd_hash"}
+            "installed", "skill_version", "skill_source_version", "agent_cmd_hash",
+            "tokens_partial"}  # tokens_partial: re-review R13, Dec 3 2026
 
 
 def test_single_prompt_task_record_is_unchanged(tmp_path):

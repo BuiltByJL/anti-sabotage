@@ -12,11 +12,20 @@
       "--model",
       "claude-sonnet-5-5",
       "--output-format",
-      "json",
+      "stream-json",
+      "--verbose",
       "--dangerously-skip-permissions"
     ],
     "usage_path": [
       "usage"
+    ],
+    "message_usage_path": [
+      "message",
+      "usage"
+    ],
+    "message_id_path": [
+      "message",
+      "id"
     ]
   },
   "codex": {

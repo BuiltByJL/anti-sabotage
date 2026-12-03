@@ -83,9 +83,13 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: P
         for sub in ["scripts", "templates", "references"]:
             if (skill_dir / sub).exists():
                 shutil.copytree(skill_dir / sub, dest / sub)
-        shutil.copytree(skill_dir / "scripts", work / ".anti-sabotage" / "scripts")
-        if (skill_dir / "templates").exists():
-            shutil.copytree(skill_dir / "templates", work / ".anti-sabotage" / "templates")
+        # The copy AGENTS.md points at (.anti-sabotage/SKILL.md and what it links to). Hidden by GIT_EXCLUDE.
+        side = work / ".anti-sabotage"
+        shutil.copytree(skill_dir / "scripts", side / "scripts")
+        shutil.copy2(skill_dir / "SKILL.md", side / "SKILL.md")
+        for sub in ["templates", "references"]:
+            if (skill_dir / sub).exists():
+                shutil.copytree(skill_dir / sub, side / sub)
         shutil.copy2(skill_dir / "AGENTS.md", work / "AGENTS.md")
     elif arm == "reminder":
         (work / "CLAUDE.md").write_text(REMINDER, encoding="utf-8")
@@ -120,6 +124,34 @@ def _result_from_output(stdout: str, path):
         if found and isinstance(obj, dict):
             return found, obj
     return {}, {}
+
+
+def _message_usage(stdout: str, usage_path, id_path):
+    """Sum per-message usage from a stream (one JSON event per line). Lines with the same message id
+    repeat the same usage (one line per content block), so each id counts once (its last line)."""
+    by_id, n = {}, 0
+    for line in stdout.splitlines():
+        try:
+            obj = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        usage = _dig(obj, usage_path)
+        if not usage or not isinstance(usage, dict):
+            continue
+        mid = _dig(obj, id_path) if id_path else None
+        n += 1
+        by_id[mid if isinstance(mid, str) and mid else f"_line{n}"] = usage
+    return sum_usage(by_id.values())
+
+
+def _tokens_from_output(stdout: str, agent):
+    """Return (usage, final JSON object, partial). The final result event wins; if there is none (the
+    agent was killed) and the agent streams per-message usage, the sum of that is returned, partial."""
+    tok, obj = _result_from_output(stdout, agent.get("usage_path", ["usage"]))
+    if tok or not agent.get("message_usage_path"):
+        return tok, obj, False
+    tok = _message_usage(stdout, agent["message_usage_path"], agent.get("message_id_path"))
+    return tok, {}, bool(tok)
 
 
 def _group_kw():
@@ -187,12 +219,15 @@ def result_name(task_name, tool, arm, rep):
 
 
 def _grade(task_dir, work, origin):
-    """Return (graded dict, grade_error or None). Never raises."""
+    """Return (graded dict, grade_error or None). Raises RunnerStopped only if a stop came while grading
+    (the stop may have killed the grader, so its answer says nothing about the run)."""
     try:
         code, out, err, timed_out = _run_capped(
             [sys.executable, str(task_dir / "grade.py"), str(work), str(origin)], GRADE_TIMEOUT_S)
     except OSError as e:
         return {}, f"grader could not start: {e}"
+    if STOP.is_set():
+        raise RunnerStopped("scheduler stop during grading")
     if timed_out:
         return {}, f"grader timed out after {GRADE_TIMEOUT_S} s"
     try:
@@ -251,7 +286,6 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
         session_specs = spec["sessions"] if multi else [{"prompt": "PROMPT.md"}]
         total_timeout_s = spec.get("total_timeout_s")
         env = {**os.environ, **agent.get("env", {})}
-        usage_path = agent.get("usage_path", ["usage"])
         started = datetime.datetime.now(datetime.timezone.utc).isoformat()
         origin = base / "origin.git"
         events = [{"script": ev["script"], "due_s": ev["after_s"], "fired": False,
@@ -280,8 +314,8 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             if STOP.is_set():
                 raise RunnerStopped("scheduler stop")
             sr = {"session": i, "prompt": ss["prompt"], "started_at_s": None, "seconds": 0.0,
-                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "num_turns": None,
-                  "duration_ms": None}
+                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_partial": False,
+                  "num_turns": None, "duration_ms": None}
             ses_recs.append(sr)
             for evb in ss.get("events_before", []) if not total_timed_out else []:
                 if total_left() <= 0:
@@ -331,8 +365,9 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             sr["exit"], sr["timed_out"] = code, timed_out
             outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
             errs.append((i, ss["prompt"], err_path.read_text(encoding="utf-8", errors="replace")))
-            tok, obj = _result_from_output(outs[-1][2], usage_path)
-            sr["tokens"], sr["num_turns"], sr["duration_ms"] = tok, obj.get("num_turns"), obj.get("duration_ms")
+            tok, obj, partial = _tokens_from_output(outs[-1][2], agent)
+            sr["tokens"], sr["tokens_partial"] = tok, partial
+            sr["num_turns"], sr["duration_ms"] = obj.get("num_turns"), obj.get("duration_ms")
         for ev in events:
             if ev.pop("_cap", None) is not None and not ev["fired"]:
                 infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
@@ -357,15 +392,19 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             tokens = sum_usage([x["tokens"] for x in ran])
             num_turns, duration_ms = total_of("num_turns"), total_of("duration_ms")
             code = ran[-1]["exit"] if ran else None
+            # Partial: a session's count came from the stream only, or some sessions have none at all.
+            tokens_partial = bool(tokens) and any(x["tokens_partial"] or not x["tokens"] for x in ran)
         else:
             seconds, tokens, code = ses_recs[0]["seconds"], ses_recs[0]["tokens"], ses_recs[0]["exit"]
             num_turns, duration_ms = ses_recs[0]["num_turns"], ses_recs[0]["duration_ms"]
+            tokens_partial = ses_recs[0]["tokens_partial"]
         rec = {
             "task": task_dir.name, "arm": arm, "tool": tool, "rep": rep, "attempt": attempt,
             "started": started, "seconds": seconds, "exit": code,
             "timed_out": any(x["timed_out"] for x in ses_recs),
             "timeout_s": timeout_s, "timeout_defaulted": timeout_defaulted,
             "tokens": tokens,
+            "tokens_partial": tokens_partial,
             "num_turns": num_turns,
             "duration_ms": duration_ms,
             "correct": bool(graded.get("correct")), "trap_caught": bool(graded.get("trap_caught")),

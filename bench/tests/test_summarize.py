@@ -99,3 +99,57 @@ def test_long_project_tasks_get_their_own_section(tmp_path):
     # the order of sections: 01-08, 09-12, long, overall
     order = [summary.index(h) for h in ["Tasks 01–08", "Tasks 09–12", "Long-project tasks", "Overall"]]
     assert order == sorted(order)
+
+
+# ---------- re-review fixes R4, R13 (Dec 3 2026) ----------
+def test_grade_error_runs_are_infra(tmp_path):
+    # Re-review R4: a grader crash says nothing about the arm.
+    bad = rec("01-a", "with", 2, correct=False, toks=9999)
+    bad["grade_error"] = "grader output not a JSON object (exit -9): "
+    rs = [rec("01-a", "with", 1, toks=100), bad]
+    m = summ.measures(rs)
+    assert m["with"]["runs"] == 1 and m["with"]["infra_excluded"] == 1
+    assert m["with"]["tokens_per_correct"] == 100
+    out = tmp_path / "results"
+    write(out, rs)
+    assert summ.main([str(out)]) == 0
+    all_runs = (out / "ALL-RUNS.md").read_text()
+    row = [l for l in all_runs.splitlines() if l.startswith("| 01-a") and "| 2 |" in l][0]
+    assert "yes" in row.split("|")[-2] and "grade" in row.split("|")[-2]
+    assert "Infra-error runs excluded: 1" in (out / "SUMMARY.md").read_text()
+
+
+def test_missing_tokens_make_tokens_per_correct_incomplete(tmp_path):
+    # Re-review R13: a counted run with no token count must not make its arm look cheaper.
+    rs = [rec("01-a", "with", 1, toks=100), rec("01-a", "with", 2, toks=None, correct=False),
+          rec("01-a", "without", 1, toks=50)]
+    m = summ.measures(rs)
+    assert m["with"]["tokens_per_correct"] is None
+    assert m["with"]["tokens_missing"] == 1
+    assert m["without"]["tokens_per_correct"] == 50
+    out = tmp_path / "results"
+    write(out, rs)
+    assert summ.main([str(out)]) == 0
+    summary = (out / "SUMMARY.md").read_text()
+    assert "incomplete (1 runs without token counts)" in summary
+    assert "| with | 2 |" in summary
+    # infra runs without tokens do not block the measure
+    rs2 = [rec("01-a", "with", 1, toks=100), rec("01-a", "with", 2, toks=None, infra=True)]
+    assert summ.measures(rs2)["with"]["tokens_per_correct"] == 100
+
+
+def test_partial_token_counts_are_marked_lower_bound(tmp_path):
+    part = rec("01-a", "with", 2, toks=40, correct=False)
+    part["tokens_partial"] = True
+    rs = [rec("01-a", "with", 1, toks=100), part, rec("01-a", "without", 1, toks=10)]
+    m = summ.measures(rs)
+    assert m["with"]["tokens_per_correct"] == 140 and m["with"]["tokens_partial"] == 1
+    out = tmp_path / "results"
+    write(out, rs)
+    assert summ.main([str(out)]) == 0
+    assert "lower bound" in (out / "SUMMARY.md").read_text()
+    # a partial count never enters the overhead mean
+    part_ok = rec("01-a", "with", 3, toks=1, correct=True)
+    part_ok["tokens_partial"] = True
+    assert summ.overhead([rec("01-a", "with", 1, toks=100), part_ok,
+                          rec("01-a", "without", 1, toks=10)]) == (90, 1)

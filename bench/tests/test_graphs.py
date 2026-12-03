@@ -155,3 +155,27 @@ def test_only_top_level_json_read(tmp_path):
     write(tmp_path / "res" / "raw", [rec("01-a", "without")])
     assert [r["arm"] for r in g.load(tmp_path / "res")] == ["with"]
     assert g.main([str(tmp_path / "res"), "--out", str(tmp_path / "img")]) == 0
+
+
+# ---------- re-review fixes R4, R13 (Dec 3 2026) ----------
+def test_grade_error_runs_are_left_out_like_infra():
+    bad = rec("01-a", "with", 3, correct=False, toks=99999)
+    bad["grade_error"] = "grader timed out"
+    rs = sample() + [bad]
+    tpc = specs_for(rs, "built-alongside")["tokens-per-correct"]
+    w = [b for b in tpc["bars"] if b["arm"] == "with"][0]
+    assert w["runs"] == 2 and w["value"] == 600
+
+
+def test_missing_tokens_show_incomplete_not_a_number(tmp_path):
+    gone = rec("01-a", "with", 3, correct=False)
+    gone["tokens"] = {}
+    rs = sample() + [gone]
+    tpc = specs_for(rs, "built-alongside")["tokens-per-correct"]
+    w = [b for b in tpc["bars"] if b["arm"] == "with"][0]
+    assert w["value"] is None
+    assert w["label"] == "incomplete (1 runs without token counts)"
+    caps = g.captions(g.chart_specs(rs))
+    assert "incomplete (1 runs without token counts)" in caps["built-alongside-tokens-per-correct"]
+    write(tmp_path / "res", rs)
+    assert g.main([str(tmp_path / "res"), "--out", str(tmp_path / "img")]) == 0

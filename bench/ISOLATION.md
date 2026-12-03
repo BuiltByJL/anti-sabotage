@@ -1,7 +1,7 @@
 # Isolation method (Task 0 findings, Dec 3, 2026)
 
 ## Claude Code: works without an API key or a new sign-in
-Command: `claude -p "<prompt>" --setting-sources project --strict-mcp-config --model <model> --output-format json`
+Command: `claude -p "<prompt>" --setting-sources project --strict-mcp-config --model <model> --output-format stream-json --verbose`
 Probe (in a fresh folder holding a CLAUDE.md and one project skill), asked what instruction files and skills it had:
 - Loaded: the project's own CLAUDE.md; the project skill; Claude Code's built-in skills only.
 - NOT loaded: the user's ~/.claude/CLAUDE.md, ~/.claude/skills, plugins (superpowers etc.), MCP servers.
@@ -19,7 +19,7 @@ usage.output_tokens (output_tokens_details.thinking_tokens). total_cost_usd is a
 Both arms see the same built-in skills, which is what a normal user has.
 
 Runner command (bench/agents.json "claude"): `claude -p "{prompt}" --setting-sources project --strict-mcp-config
---settings '{"autoMemoryEnabled": false}' --model claude-sonnet-5-5 --output-format json
+--settings '{"autoMemoryEnabled": false}' --model claude-sonnet-5-5 --output-format stream-json --verbose
 --dangerously-skip-permissions`, no CLAUDE_CONFIG_DIR. The runner also records `num_turns` and `duration_ms` from
 the same JSON. `--dangerously-skip-permissions` (and Codex's bypass flag below) is acceptable only because every
 run happens in a throwaway temp folder whose only git remote is a local bare repo; both arms get it.

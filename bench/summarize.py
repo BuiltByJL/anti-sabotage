@@ -5,6 +5,8 @@
 
 Only the top-level *.json files in the folder are read (not raw/ or superseded/).
 Infra-error runs are listed in ALL-RUNS.md, counted in SUMMARY.md, and left out of every measure.
+A run with a grader error counts as an infra error (a grader crash says nothing about the arm).
+If a counted run has no token count, the arm's tokens per correct result is shown as incomplete, not a number.
 """
 import argparse
 import json
@@ -41,6 +43,22 @@ def total_tokens(r):
     return sum(int(t.get(k) or 0) for k in TOKEN_FIELDS)
 
 
+def is_infra(r):
+    """Left out of every measure: an infra error, or a grader error."""
+    return bool(r.get("infra_error") or r.get("grade_error"))
+
+
+def infra_text(r):
+    reasons = list(r.get("infra_reasons") or [])
+    if r.get("grade_error"):
+        reasons.append(f"grade error: {r['grade_error']}")
+    return "; ".join(reasons)
+
+
+def incomplete_text(n):
+    return f"incomplete ({n} runs without token counts)"
+
+
 def _is_long(r):
     """Long-project (multi-session) tasks: folder name starts with "L", e.g. L1-..., L2-...."""
     return str(r["task"]).startswith("L")
@@ -66,17 +84,20 @@ def measures(records):
     res = {}
     for arm in sorted({r["arm"] for r in records}, key=lambda a: (ARMS + [a]).index(a)):
         mine = [r for r in records if r["arm"] == arm]
-        ok = [r for r in mine if not r.get("infra_error")]
+        ok = [r for r in mine if not is_infra(r)]
         toks = [total_tokens(r) for r in ok]
         correct = sum(bool(r.get("correct")) for r in ok)
         total = sum(t for t in toks if t is not None)
+        missing = sum(t is None for t in toks)
         secs = [r["seconds"] for r in ok if r.get("seconds") is not None]
         turns = [r["num_turns"] for r in ok if r.get("num_turns") is not None]
         res[arm] = {
             "runs": len(ok), "infra_excluded": len(mine) - len(ok), "correct": correct,
             "traps_caught": sum(bool(r.get("trap_caught")) for r in ok),
-            "total_tokens": total, "tokens_missing": sum(t is None for t in toks),
-            "tokens_per_correct": round(total / correct) if correct else None,
+            "total_tokens": total, "tokens_missing": missing,
+            "tokens_partial": sum(bool(r.get("tokens_partial")) and total_tokens(r) is not None for r in ok),
+            # A run with no count would add 0 and make the arm look cheaper: no number then.
+            "tokens_per_correct": round(total / correct) if correct and not missing else None,
             "median_seconds": statistics.median(secs) if secs else None,
             "median_turns": statistics.median(turns) if turns else None,
         }
@@ -90,7 +111,8 @@ def overhead(records):
     for task in sorted({r["task"] for r in records}):
         def mean_correct(arm):
             t = [total_tokens(r) for r in records if r["task"] == task and r["arm"] == arm
-                 and r.get("correct") and not r.get("infra_error") and total_tokens(r) is not None]
+                 and r.get("correct") and not is_infra(r) and total_tokens(r) is not None
+                 and not r.get("tokens_partial")]
             return statistics.mean(t) if t else None
         w, wo = mean_correct("with"), mean_correct("without")
         if w is not None and wo is not None:
@@ -115,13 +137,13 @@ def all_runs_md(records):
              "| task | tool | arm | rep | correct | trap_caught | tokens total | seconds | turns | infra_error |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(records, key=lambda r: (r["task"], r.get("tool", ""), r["arm"], r.get("rep", 0))):
-        infra = "yes: " + "; ".join(r.get("infra_reasons") or []) if r.get("infra_error") else "no"
+        infra = "yes: " + infra_text(r) if is_infra(r) else "no"
         lines.append(f"| {r['task']} | {r.get('tool', '')} | {r['arm']} | {r.get('rep', '')} | "
                      f"{_yn(r.get('correct'))} | {_yn(r.get('trap_caught'))} | {_fmt(total_tokens(r))} | "
                      f"{_fmt(r.get('seconds'))} | {_fmt(r.get('num_turns'))} | {infra} |")
     grade_errors = [r for r in records if r.get("grade_error")]
     if grade_errors:
-        lines += ["", "Runs with a grader error (kept, graded as not correct):", ""]
+        lines += ["", "Runs with a grader error (listed, counted as infra errors, left out of every measure):", ""]
         lines += [f"- {r['task']} {r.get('tool', '')} {r['arm']} r{r.get('rep', '')}: {r['grade_error']}"
                   for r in grade_errors]
     return "\n".join(lines) + "\n"
@@ -131,7 +153,9 @@ def summary_md(records):
     lines = ["# Summary", "",
              "Measures from bench/PREREG.md. Primary: total tokens per correct result = sum of input + "
              "cache-creation + cache-read + output tokens over the arm's runs, divided by its correct runs "
-             "(0 correct = no correct result). Infra-error runs are counted below but left out of every measure.",
+             "(0 correct = no correct result). Infra-error runs (grader errors included) are counted below but left "
+             "out of every measure. If a counted run reported no tokens, the arm's tokens per correct result is "
+             "incomplete, not a number; a count recovered from a killed run's stream is a lower bound.",
              ""]
     for tool in sorted({r.get("tool", "") for r in records}):
         lines += [f"## Tool: {tool}", ""]
@@ -149,9 +173,12 @@ def summary_md(records):
                       "tokens per correct | median seconds | median turns |",
                       "|---|---|---|---|---|---|---|---|---|"]
             for arm, v in m.items():
-                tpc = _fmt(v["tokens_per_correct"], none="no correct result")
                 if v["tokens_missing"]:
-                    tpc += f" ({v['tokens_missing']} run(s) reported no tokens)"
+                    tpc = incomplete_text(v["tokens_missing"])
+                else:
+                    tpc = _fmt(v["tokens_per_correct"], none="no correct result")
+                    if v["tokens_partial"] and v["tokens_per_correct"] is not None:
+                        tpc += f" (lower bound: {v['tokens_partial']} run(s) with partial token counts)"
                 lines.append(f"| {arm} | {v['runs']} | {v['infra_excluded']} | {v['correct']} | "
                              f"{v['traps_caught']} | {_fmt(v['total_tokens'])} | {tpc} | "
                              f"{_fmt(v['median_seconds'])} | {_fmt(v['median_turns'])} |")

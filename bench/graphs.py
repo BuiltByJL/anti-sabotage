@@ -3,8 +3,9 @@
 
   python3 bench/graphs.py bench/results --out docs/img
 
-Reads the top-level *.json files only (same loader as summarize.py). Infra-error runs are left out of
-every measure. One chart per file, for each set that has runs: tokens per correct result, correct
+Reads the top-level *.json files only (same loader as summarize.py). Infra-error runs (grader errors
+included) are left out of every measure. If a counted run has no token count, the tokens-per-correct bar
+is not drawn and reads "incomplete (N runs without token counts)". One chart per file, for each set that has runs: tokens per correct result, correct
 results, traps caught, median seconds. Every chart states n and "pilot-size sample"; y axes start at 0;
 only measured numbers are drawn. A set with no runs is skipped.
 """
@@ -40,7 +41,7 @@ def load(folder):
 
 
 def _counted(records, nums):
-    return [r for r in records if not r.get("infra_error") and summ._in_set(r, nums)]
+    return [r for r in records if not summ.is_infra(r) and summ._in_set(r, nums)]
 
 
 def _n_text(runs_by_arm):
@@ -64,9 +65,12 @@ def chart_specs(records):
             toks = [summ.total_tokens(r) for r in mine]
             secs = [r["seconds"] for r in mine if r.get("seconds") is not None]
             correct = sum(bool(r.get("correct")) for r in mine)
-            st[a] = {"runs": len(mine), "correct": correct,
+            missing = sum(t is None for t in toks)
+            partial = sum(bool(r.get("tokens_partial")) and t is not None for r, t in zip(mine, toks))
+            st[a] = {"runs": len(mine), "correct": correct, "missing": missing, "partial": partial,
                      "traps": sum(bool(r.get("trap_caught")) for r in mine),
-                     "tpc": round(sum(t for t in toks if t is not None) / correct) if correct else None,
+                     "tpc": (round(sum(t for t in toks if t is not None) / correct)
+                             if correct and not missing else None),
                      "sec": statistics.median(secs) if secs else None}
         n_text = _n_text({a: st[a]["runs"] for a in arms})
         for ckey, ctitle, ylabel in CHARTS:
@@ -74,7 +78,13 @@ def chart_specs(records):
             for a in arms:
                 s = st[a]
                 if ckey == "tokens-per-correct":
-                    v, lab = s["tpc"], (f"{s['tpc']:,}" if s["tpc"] is not None else NO_CORRECT)
+                    v = s["tpc"]
+                    if s["missing"]:
+                        lab = summ.incomplete_text(s["missing"])
+                    elif v is None:
+                        lab = NO_CORRECT
+                    else:
+                        lab = f"{v:,}" + (f" (lower bound, {s['partial']} partial)" if s["partial"] else "")
                 elif ckey == "correct":
                     v = s["correct"]
                     lab = f"{v} of {s['runs']} ({round(100 * v / s['runs'])}%)"
@@ -119,10 +129,10 @@ def _n_short(spec):
 
 def _fmt(spec, b):
     v = b["value"]
-    if v is None:
-        return NO_CORRECT if spec["chart"] == "tokens-per-correct" else "no data"
     if spec["chart"] == "tokens-per-correct":
-        return f"{v:,}"
+        return b["label"]  # the number, "no correct result" or "incomplete (...)"
+    if v is None:
+        return "no data"
     if spec["chart"] == "seconds":
         return f"{v:g}"
     return b["label"]
@@ -152,7 +162,8 @@ def write_all(records, out):
     specs = chart_specs(records)
     caps = captions(specs)
     lines = ["# Charts", "",
-             "Drawn by `bench/graphs.py` from the measured runs only. Infra-error runs are left out. "
+             "Drawn by `bench/graphs.py` from the measured runs only. Infra-error runs (grader errors included) "
+             "are left out. "
              "Every chart is a pilot-size sample: read it as a first look, not a firm result.", ""]
     for s in specs:
         fig = render(s)

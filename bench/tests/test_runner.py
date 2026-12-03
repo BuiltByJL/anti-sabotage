@@ -152,6 +152,11 @@ def test_agents_json_claude_uses_proven_isolation():
     assert c["cmd"][c["cmd"].index("--model") + 1] == "claude-sonnet-5-5"
     assert "CLAUDE_CONFIG_DIR" not in c.get("env", {})
     assert c["usage_path"] == ["usage"]
+    # Re-review R13: stream-json keeps per-message usage on disk even when the run is killed.
+    assert c["cmd"][c["cmd"].index("--output-format") + 1] == "stream-json"
+    assert "--verbose" in c["cmd"]  # claude -p needs it for stream-json
+    assert c["message_usage_path"] == ["message", "usage"]
+    assert c["message_id_path"] == ["message", "id"]
 
 
 def test_reminder_arm_adds_one_line_only(tmp_path):
@@ -366,3 +371,112 @@ def test_records_what_was_installed(tmp_path):
     r3 = bench.run_one(t, "reminder", "fake", 1, s, tmp_path / "out", AGENTS)
     assert sorted(f["path"] for f in r3["installed"]) == ["AGENTS.md", "CLAUDE.md"]
     assert r3["skill_version"] is None
+
+
+# ---------- re-review fixes R4, R11, R13 (Dec 3 2026) ----------
+import threading
+
+
+@pytest.fixture
+def clear_stop():
+    bench.STOP.clear()
+    yield
+    bench.STOP.clear()
+
+
+def test_stop_during_grading_writes_no_result(tmp_path, clear_stop):
+    # Re-review R4: a batch stopped while the grader runs must not record the run (resume would skip it).
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    marker = tmp_path / "grading"
+    (t / "grade.py").write_text(f"import pathlib, time\npathlib.Path({str(marker)!r}).write_text('x')\n"
+                                "time.sleep(30)\n")
+    box = {}
+
+    def go():
+        try:
+            box["rec"] = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+        except BaseException as e:  # noqa: BLE001 - the test inspects it
+            box["err"] = e
+    th = threading.Thread(target=go)
+    th.start()
+    deadline = time.monotonic() + 20
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert marker.exists()
+    bench.STOP.set()
+    bench.kill_all_live()
+    th.join(20)
+    assert not th.is_alive()
+    assert isinstance(box.get("err"), bench.RunnerStopped), box
+    assert not list((tmp_path / "out").glob("*.json")) if (tmp_path / "out").exists() else True
+
+
+def test_with_arm_installs_full_guide_for_agents_md(tmp_path):
+    # Re-review R11: AGENTS.md points at .anti-sabotage/SKILL.md; it and references/ must be there.
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    (s / "references").mkdir()
+    (s / "references" / "notes.md").write_text("ref\n")
+    (s / "templates").mkdir()
+    (s / "templates" / "LEDGER.md").write_text("ledger\n")
+    rec = bench.run_one(t, "with", "fake", 1, s, tmp_path / "out", AGENTS)
+    got = {f["path"]: f["sha256"] for f in rec["installed"]}
+    assert got[".anti-sabotage/SKILL.md"] == _sha(s / "SKILL.md")
+    assert got[".anti-sabotage/references/notes.md"] == _sha(s / "references/notes.md")
+    assert got[".anti-sabotage/templates/LEDGER.md"] == _sha(s / "templates/LEDGER.md")
+    assert got[".anti-sabotage/scripts/anti_sabotage.py"] == _sha(s / "scripts/anti_sabotage.py")
+    assert rec["skill_version"] == _sha(s / "SKILL.md")
+    w = bench.prepare_run(t, "with", s, tmp_path / "again")
+    status = subprocess.run(["git", "status", "--porcelain", "--ignored=no"], cwd=w,
+                            capture_output=True, text=True).stdout
+    assert status == ""
+
+
+STREAM_AGENT = """
+import json, sys, time
+from pathlib import Path
+def msg(mid, inp, out):
+    return {"type": "assistant", "message": {"id": mid, "usage": {"input_tokens": inp,
+            "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": out}}}
+print(json.dumps({"type": "system", "subtype": "init"}), flush=True)
+# one message split over two content blocks: same id, same usage (must count once)
+print(json.dumps(msg("m1", 100, 10)), flush=True)
+print(json.dumps(msg("m1", 100, 10)), flush=True)
+print(json.dumps(msg("m2", 200, 20)), flush=True)
+Path("done.txt").write_text("ok")
+if sys.argv[1] == "hang":
+    time.sleep(120)
+print(json.dumps({"type": "result", "num_turns": 2, "duration_ms": 50,
+                  "usage": {"input_tokens": 7, "output_tokens": 3}}), flush=True)
+"""
+
+
+def stream_agents(tmp_path, mode):
+    p = tmp_path / "stream_agent.py"
+    p.write_text(STREAM_AGENT)
+    return {"fake": {"cmd": [sys.executable, str(p), mode], "usage_path": ["usage"],
+                     "message_usage_path": ["message", "usage"], "message_id_path": ["message", "id"]}}
+
+
+def test_stream_final_result_wins_when_present(tmp_path):
+    # Re-review R13: the final `result` event is the full count.
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", stream_agents(tmp_path, "ok"))
+    assert rec["tokens"] == {"input_tokens": 7, "output_tokens": 3}
+    assert rec["tokens_partial"] is False
+    assert rec["num_turns"] == 2
+
+
+def test_timed_out_stream_run_keeps_summed_message_usage(tmp_path):
+    # Re-review R13: a killed run keeps the usage of the messages it streamed, flagged as partial.
+    t, s = make_task(tmp_path, timeout_s=3), make_skill(tmp_path)
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", stream_agents(tmp_path, "hang"))
+    assert rec["timed_out"] is True
+    assert rec["tokens"] == {"input_tokens": 300, "cache_creation_input_tokens": 0,
+                             "cache_read_input_tokens": 0, "output_tokens": 30}
+    assert rec["tokens_partial"] is True
+
+
+def test_plain_agent_is_never_partial(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
+    assert rec["tokens_partial"] is False
