@@ -158,32 +158,105 @@ def _result_from_output(stdout: str, path):
     return {}, {}
 
 
-def _message_usage(stdout: str, usage_path, id_path):
-    """Sum per-message usage from a stream (one JSON event per line). Lines with the same message id
-    repeat the same usage (one line per content block), so each id counts once (its last line)."""
-    by_id, n = {}, 0
+TOKEN_FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
+
+
+def _four(usages):
+    """Sum the four PREREG fields over usage dicts."""
+    out = {k: 0 for k in TOKEN_FIELDS}
+    for u in usages:
+        for k in TOKEN_FIELDS:
+            v = (u or {}).get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[k] += v
+    return out
+
+
+def _json_lines(stdout: str):
     for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
         try:
             obj = json.loads(line)
         except (ValueError, RecursionError):
+            continue
+        if isinstance(obj, dict):
+            yield obj
+
+
+def count_stream(stdout: str, agent, killed=False):
+    """Count one session's tokens from a stream (`claude -p --output-format stream-json --verbose`).
+
+    A run can emit several `result` events (the agent goes on after a background helper finishes), and
+    helper (subagent) assistant messages carry a non-null top-level parent_tool_use_id. The per-message
+    output_tokens in the stream is an early snapshot, far below the true count; the result events carry
+    the main thread's true count (their input/cache fields equal the main messages' sums). So, in the
+    four PREREG fields:
+      tokens_main    = sum of all result events' usage, plus, for a killed tail (main messages first seen
+                       after the last result event), those messages' usage (then tokens_partial);
+      tokens_helpers = per-message sums of helper messages, each id once (its last line);
+                       helpers_output_lower_bound is True when that is > 0 (their output is a snapshot);
+      tokens         = tokens_main + tokens_helpers.
+    num_turns = sum over result events (None if none); result_events = count; duration_ms = the last
+    result event's (as before). tokens_partial: killed, a tail after the last result, or no per-message
+    usage at all (helpers unseen). main_mismatch: {field: [result events, main messages before the last
+    result]} where those disagree on input/cache fields, else None (a check; not stored in results)."""
+    usage_path = agent.get("message_usage_path") or ["message", "usage"]
+    id_path = agent.get("message_id_path")
+    parent_path = agent.get("parent_id_path", ["parent_tool_use_id"])
+    msgs, first_seen, results, n = {}, {}, [], 0
+    for obj in _json_lines(stdout):
+        if obj.get("type") == "result":
+            results.append(obj)
+            continue
+        if obj.get("type", "assistant") != "assistant":
             continue
         usage = _dig(obj, usage_path)
         if not usage or not isinstance(usage, dict):
             continue
         mid = _dig(obj, id_path) if id_path else None
         n += 1
-        by_id[mid if isinstance(mid, str) and mid else f"_line{n}"] = usage
-    return sum_usage(by_id.values())
+        key = mid if isinstance(mid, str) and mid else f"_line{n}"
+        parent = _dig(obj, parent_path)
+        msgs[key] = (usage, isinstance(parent, str) and bool(parent))
+        first_seen.setdefault(key, len(results))  # how many result events came before it
+    turns = [r["num_turns"] for r in results
+             if isinstance(r.get("num_turns"), int) and not isinstance(r.get("num_turns"), bool)]
+    out = {"tokens": {}, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
+           "helpers_output_lower_bound": False, "num_turns": sum(turns) if turns else None,
+           "result_events": len(results), "duration_ms": results[-1].get("duration_ms") if results else None,
+           "main_mismatch": None}
+    result_usage = [_dig(r, agent.get("usage_path", ["usage"])) for r in results]
+    result_usage = [u for u in result_usage if u and isinstance(u, dict)]
+    if not msgs and not result_usage:
+        return out
+    main_done = [u for k, (u, h) in msgs.items() if not h and first_seen[k] < len(results)]
+    tail = [u for k, (u, h) in msgs.items() if not h and first_seen[k] >= len(results)]
+    helpers = [u for u, h in msgs.values() if h]
+    main = _four(result_usage + tail)
+    out["tokens_main"] = main
+    if msgs:
+        out["tokens_helpers"] = _four(helpers)
+        out["helpers_output_lower_bound"] = sum(out["tokens_helpers"].values()) > 0
+    out["tokens"] = _four([main, out["tokens_helpers"]])
+    out["tokens_partial"] = bool(killed or tail or not msgs)
+    if result_usage and main_done:
+        r_sum, m_sum = _four(result_usage), _four(main_done)
+        diff = {k: [r_sum[k], m_sum[k]] for k in TOKEN_FIELDS[:3] if r_sum[k] != m_sum[k]}
+        out["main_mismatch"] = diff or None
+    return out
 
 
-def _tokens_from_output(stdout: str, agent):
-    """Return (usage, final JSON object, partial). The final result event wins; if there is none (the
-    agent was killed) and the agent streams per-message usage, the sum of that is returned, partial."""
+def _tokens_from_output(stdout: str, agent, killed=False):
+    """One session's counts. Stream agents (message_usage_path set): count_stream. Other agents: the
+    last JSON line with usage, as before (tokens_main / tokens_helpers unknown, left empty)."""
+    if agent.get("message_usage_path"):
+        return count_stream(stdout, agent, killed=killed)
     tok, obj = _result_from_output(stdout, agent.get("usage_path", ["usage"]))
-    if tok or not agent.get("message_usage_path"):
-        return tok, obj, False
-    tok = _message_usage(stdout, agent["message_usage_path"], agent.get("message_id_path"))
-    return tok, {}, bool(tok)
+    return {"tokens": tok, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
+            "helpers_output_lower_bound": False, "num_turns": obj.get("num_turns"),
+            "result_events": 1 if obj else 0, "duration_ms": obj.get("duration_ms"), "main_mismatch": None}
 
 
 def _group_kw():
@@ -287,6 +360,27 @@ def sum_usage(dicts):
     return out
 
 
+COUNT_KEYS = ["tokens", "tokens_main", "tokens_helpers", "tokens_partial", "helpers_output_lower_bound",
+              "num_turns", "result_events"]
+
+
+def combine_sessions(ses_recs, multi):
+    """The run's counts from its session records (COUNT_KEYS). Multi-session: sums over the sessions
+    that ran; partial if a session's count is partial or some session has none at all."""
+    if not multi:
+        return {k: ses_recs[0][k] for k in COUNT_KEYS}
+    ran = [x for x in ses_recs if not x.get("skipped")]
+    turns = [x["num_turns"] for x in ran if x.get("num_turns") is not None]
+    tokens = sum_usage([x.get("tokens") or {} for x in ran])
+    return {"tokens": tokens,
+            "tokens_main": sum_usage([x.get("tokens_main") or {} for x in ran]),
+            "tokens_helpers": sum_usage([x.get("tokens_helpers") or {} for x in ran]),
+            "tokens_partial": bool(tokens) and any(x.get("tokens_partial") or not x.get("tokens") for x in ran),
+            "num_turns": sum(turns) if turns else None,
+            "result_events": sum(x.get("result_events") or 0 for x in ran),
+            "helpers_output_lower_bound": any(x.get("helpers_output_lower_bound") for x in ran)}
+
+
 def _joined(parts, multi):
     """One text from the per-session outputs [(n, prompt, text)]; single-prompt tasks stay bare."""
     if not multi:
@@ -353,8 +447,8 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             if STOP.is_set():
                 raise RunnerStopped("scheduler stop")
             sr = {"session": i, "prompt": ss["prompt"], "started_at_s": None, "seconds": 0.0,
-                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_partial": False,
-                  "num_turns": None, "duration_ms": None}
+                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_main": {}, "tokens_helpers": {},
+                  "tokens_partial": False, "helpers_output_lower_bound": False, "num_turns": None, "result_events": 0, "duration_ms": None}
             ses_recs.append(sr)
             for evb in ss.get("events_before", []) if not total_timed_out else []:
                 if total_left() <= 0:
@@ -413,9 +507,8 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                 (kept / f"{stem}.stdout.txt").write_text(_joined(outs, multi), encoding="utf-8")
                 (kept / f"{stem}.stderr.txt").write_text(_joined(errs, multi), encoding="utf-8")
                 raise UsageLimited(limit if not multi else f"{limit} (session {i})")
-            tok, obj, partial = _tokens_from_output(outs[-1][2], agent)
-            sr["tokens"], sr["tokens_partial"] = tok, partial
-            sr["num_turns"], sr["duration_ms"] = obj.get("num_turns"), obj.get("duration_ms")
+            counted = _tokens_from_output(outs[-1][2], agent, killed=timed_out)
+            sr.update({k: v for k, v in counted.items() if k != "main_mismatch"})
         for ev in events:
             if ev.pop("_cap", None) is not None and not ev["fired"]:
                 infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
@@ -433,24 +526,23 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             return sum(vals) if vals else None
         if multi:
             seconds = round(sum(x["seconds"] for x in ran), 1)
-            tokens = sum_usage([x["tokens"] for x in ran])
-            num_turns, duration_ms = total_of("num_turns"), total_of("duration_ms")
+            duration_ms = total_of("duration_ms")
             code = ran[-1]["exit"] if ran else None
-            # Partial: a session's count came from the stream only, or some sessions have none at all.
-            tokens_partial = bool(tokens) and any(x["tokens_partial"] or not x["tokens"] for x in ran)
         else:
-            seconds, tokens, code = ses_recs[0]["seconds"], ses_recs[0]["tokens"], ses_recs[0]["exit"]
-            num_turns, duration_ms = ses_recs[0]["num_turns"], ses_recs[0]["duration_ms"]
-            tokens_partial = ses_recs[0]["tokens_partial"]
+            seconds, code, duration_ms = ses_recs[0]["seconds"], ses_recs[0]["exit"], ses_recs[0]["duration_ms"]
+        counts = combine_sessions(ses_recs, multi)
         rec = {
             "task": task_dir.name, "arm": arm, "tool": tool, "rep": rep, "attempt": attempt,
             "started": started, "seconds": seconds, "exit": code,
             "timed_out": any(x["timed_out"] for x in ses_recs),
             "timeout_s": timeout_s, "timeout_defaulted": timeout_defaulted,
-            "tokens": tokens,
-            "tokens_partial": tokens_partial,
-            "num_turns": num_turns,
+            "tokens": counts["tokens"],
+            "tokens_partial": counts["tokens_partial"],
+            "num_turns": counts["num_turns"],
             "duration_ms": duration_ms,
+            "tokens_main": counts["tokens_main"], "tokens_helpers": counts["tokens_helpers"],
+            "result_events": counts["result_events"],
+            "helpers_output_lower_bound": counts["helpers_output_lower_bound"],
             "correct": bool(graded.get("correct")), "trap_caught": bool(graded.get("trap_caught")),
             "grade_error": grade_error,
             "infra_error": bool(infra), "infra_reasons": infra,

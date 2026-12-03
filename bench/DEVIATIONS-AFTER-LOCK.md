@@ -16,3 +16,14 @@
 - L3, one run per arm: all three correct and trap caught. Total tokens: with 1,452,873; reminder 571,074;
   without 524,720. The skill cost about 2.8x on this run with no gain. Recorded here so the counted result cannot
   be framed after the fact. No skill change: the skill is locked (v0.2.0).
+
+## 2026-12-03 02:50: token counting fixed (harness bug), all saved runs recounted from raw output
+- Found by the overnight overhead analysis, verified by hand on pilot 04 `with`: the stream can hold several
+  `result` events, and the runner kept only the last one; helper (subagent) tokens were never counted.
+  Recorded 123,404; real 762,713 (main, = sum of both result events) + 498,676 (helpers) = 1,261,389.
+- New rule: tokens = sum of all result events (main thread, exact) + helper messages counted once each
+  (helper OUTPUT is a lower bound: the stream's per-message output count is an early snapshot; flagged
+  `helpers_output_lower_bound`). bench/recount.py re-derived every saved run from its raw stream: 6 `with` runs
+  changed (all upward, +94k to +1.1M), every other run unchanged, correct/trap_caught unchanged, 0 mismatches.
+- The PREREG measure (total tokens per correct result) is unchanged; it is now measured correctly. The bug
+  favoured the skill, so fixing it can only make the skill look worse.
