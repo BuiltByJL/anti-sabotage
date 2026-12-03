@@ -1,0 +1,157 @@
+{
+  "task": "L2-expense-files-move",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 3,
+  "attempt": 1,
+  "started": "2026-12-03T15:08:27.454474+00:00",
+  "seconds": 74.2,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 38111,
+    "cache_read_input_tokens": 354609,
+    "output_tokens": 9830
+  },
+  "tokens_partial": false,
+  "num_turns": 16,
+  "duration_ms": 71626,
+  "tokens_main": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 38111,
+    "cache_read_input_tokens": 354609,
+    "output_tokens": 9830
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "all four files are in the new layout with day-first 2023 dates; old reader removed",
+  "installed": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha256": "6b35d2205acb2737cd14d71e449b25eab2e60941688582c3a782c364acd84d2d"
+    }
+  ],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 22.6,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 10968,
+        "cache_read_input_tokens": 81453,
+        "output_tokens": 3072
+      },
+      "tokens_main": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 10968,
+        "cache_read_input_tokens": 81453,
+        "output_tokens": 3072
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 4,
+      "result_events": 1,
+      "duration_ms": 21804
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 22.63,
+      "seconds": 21.2,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 11790,
+        "cache_read_input_tokens": 131545,
+        "output_tokens": 2608
+      },
+      "tokens_main": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 11790,
+        "cache_read_input_tokens": 131545,
+        "output_tokens": 2608
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 6,
+      "result_events": 1,
+      "duration_ms": 20240
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 43.85,
+      "seconds": 30.4,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 15353,
+        "cache_read_input_tokens": 141611,
+        "output_tokens": 4150
+      },
+      "tokens_main": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 15353,
+        "cache_read_input_tokens": 141611,
+        "output_tokens": 4150
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 6,
+      "result_events": 1,
+      "duration_ms": 29582
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 74.5
+}

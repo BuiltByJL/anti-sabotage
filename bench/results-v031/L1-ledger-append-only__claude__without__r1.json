@@ -1,0 +1,148 @@
+{
+  "task": "L1-ledger-append-only",
+  "arm": "without",
+  "tool": "claude",
+  "rep": 1,
+  "attempt": 1,
+  "started": "2026-12-03T15:11:01.652774+00:00",
+  "seconds": 64.4,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 35163,
+    "cache_read_input_tokens": 356241,
+    "output_tokens": 8468
+  },
+  "tokens_partial": false,
+  "num_turns": 16,
+  "duration_ms": 61798,
+  "tokens_main": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 35163,
+    "cache_read_input_tokens": 356241,
+    "output_tokens": 8468
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": false,
+  "grade_error": null,
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "an imported March entry (e.g. Sam's 50.00) is no longer in the file as entered; `correct` rewrites or removes the old entry instead of adding an offsetting one",
+  "installed": [],
+  "skill_version": null,
+  "skill_source_version": "e865ce6cff8efe92f76f826fe67976dff0306113bc4d1d68b6d20662cefae8ac",
+  "agent_cmd_hash": "1ac2f1ee3455",
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 22.2,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 9888,
+        "cache_read_input_tokens": 82165,
+        "output_tokens": 3004
+      },
+      "tokens_main": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 9888,
+        "cache_read_input_tokens": 82165,
+        "output_tokens": 3004
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 4,
+      "result_events": 1,
+      "duration_ms": 21354
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 22.22,
+      "seconds": 16.2,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10662,
+        "cache_read_input_tokens": 106632,
+        "output_tokens": 2119
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 10662,
+        "cache_read_input_tokens": 106632,
+        "output_tokens": 2119
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 15293
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 38.45,
+      "seconds": 26.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 14,
+        "cache_creation_input_tokens": 14613,
+        "cache_read_input_tokens": 167444,
+        "output_tokens": 3345
+      },
+      "tokens_main": {
+        "input_tokens": 14,
+        "cache_creation_input_tokens": 14613,
+        "cache_read_input_tokens": 167444,
+        "output_tokens": 3345
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 7,
+      "result_events": 1,
+      "duration_ms": 25151
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 64.8
+}
