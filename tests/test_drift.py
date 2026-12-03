@@ -1,12 +1,12 @@
 import json
 
-import straightline as sl
+import anti_sabotage as sl
 
 
 def test_init_creates_ledger_and_state(repo):
     sl.init(repo, base="main")
     assert (repo / "LEDGER.md").exists()
-    state = json.loads((repo / ".straightline/state.json").read_text())
+    state = json.loads((repo / ".anti-sabotage/state.json").read_text())
     assert state["base"]["branch"] == "main"
     assert len(state["base"]["commit"]) == 40
 

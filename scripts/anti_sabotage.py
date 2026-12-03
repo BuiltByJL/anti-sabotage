@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""straight-line checker: fast, deterministic checks for long AI-agent projects.
+"""anti-sabotage checker: fast, deterministic checks for long AI-agent projects.
 
 Commands: init, lock, drift, git, compare, sweep. Exit 0 = fine, 1 = problem found, 2 = setup error.
 No AI, no network except `git fetch`. Python standard library only.
@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-STATE_DIR = ".straightline"
+STATE_DIR = ".anti-sabotage"
 STATE_FILE = "state.json"
 LEDGER = "LEDGER.md"
 __version__ = "0.1.0"
@@ -24,24 +24,30 @@ TEXT = {"text": True, "encoding": "utf-8", "errors": "replace"}
 LEDGER_TEMPLATE = """# LEDGER
 
 ## Goal
-(one or two sentences)
+(one or two sentences: the result, for whom)
 
 ## Done when
-- [ ] (a check anyone can run)
+- [ ] (a check anyone can run, with the command)
 
 ## Mode
 default   <!-- or: deadline -->
 
 ## Budget and stop rule
-(e.g. "stop and report after 2 failed attempts at the same step")
+(tokens or hours, the number of helpers, and when to stop and report; e.g. "2 failed tries at one step = stop")
+
+## Locked
+file | why it must not change silently | locked on
 
 ## Claims
 date | claim | evidence (command + result, or file:line) | checked by | commit
 
 ## Dead ends
-date | what was tried | why it failed | retry only if
+date | tried | why it failed | retry only if
 
 ## Open (not done or not checked)
+
+## Handoff
+(10 lines max: goal, where it stands, last verified commit, next step, open items, dead ends to read first)
 """
 
 
@@ -73,7 +79,7 @@ def sha256_file(path: Path) -> str:
 def load_state(root: Path) -> dict:
     p = root / STATE_DIR / STATE_FILE
     if not p.exists():
-        raise SetupError("No .straightline/state.json here. Run: straightline init")
+        raise SetupError("No .anti-sabotage/state.json here. Run: anti_sabotage.py init")
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -85,7 +91,7 @@ def save_state(root: Path, state: dict) -> None:
 
 def init(root: Path, base) -> dict:
     if (root / STATE_DIR / STATE_FILE).exists():
-        raise SetupError("Already set up (.straightline/state.json exists). Use: straightline lock <files>")
+        raise SetupError("Already set up (.anti-sabotage/state.json exists). Use: anti_sabotage.py lock <files>")
     if not (root / LEDGER).exists():
         (root / LEDGER).write_text(LEDGER_TEMPLATE, encoding="utf-8")
     base_info = None
@@ -132,8 +138,8 @@ def drift(root: Path) -> list:
 
 def _cmd_init(root, a):
     init(root, a.base)
-    print(f"Set up straight-line in {root}. Next: fill in LEDGER.md, then lock the goal, "
-          "checks and scorer: straightline lock <files>")
+    print(f"Set up anti-sabotage in {root}. Next: fill in LEDGER.md, then lock the goal, "
+          "checks and scorer: anti_sabotage.py lock <files>")
     return 0
 
 
@@ -152,7 +158,7 @@ def _cmd_drift(root, a):
         what = "MISSING" if c["new"] is None else "CHANGED"
         print(f"{what}: {c['path']}")
     print("A locked file changed. If this was intended, log it in LEDGER.md (what, why, who approved) "
-          "and run the old version beside the new one. Then re-lock: straightline lock <file>")
+          "and run the old version beside the new one. Then re-lock: anti_sabotage.py lock <file>")
     return 1
 
 
@@ -193,7 +199,7 @@ def git_state(root: Path, base=None, fetch=True) -> dict:
     recorded_base = state.get("base") or {}
     base = base or recorded_base.get("branch")
     if not base:
-        raise SetupError("No base branch. Run: straightline init --base main  (or pass --base)")
+        raise SetupError("No base branch. Run: anti_sabotage.py init --base main  (or pass --base)")
     if fetch:
         git(root, "fetch", "--quiet", check=False)
     ref = _base_ref(root, base)
@@ -237,7 +243,7 @@ def _cmd_git(root, a):
 
 
 def compare(root: Path, cmd: str, refs, timeout: int = 600) -> list:
-    tmp = Path(tempfile.mkdtemp(prefix="straightline-"))
+    tmp = Path(tempfile.mkdtemp(prefix="anti-sabotage-"))
     made, results = [], []
     try:
         for name, ref in refs:
@@ -321,11 +327,11 @@ def _cmd_sweep(root, a):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="straightline", description=__doc__.splitlines()[0],
+    p = argparse.ArgumentParser(prog="anti-sabotage", description=__doc__.splitlines()[0],
                                 epilog="Exit codes: 0 = fine, 1 = problem found, 2 = usage or setup error.")
-    p.add_argument("--version", action="version", version=f"straightline {__version__}")
+    p.add_argument("--version", action="version", version=f"anti-sabotage {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
-    s = sub.add_parser("init", help="create LEDGER.md and .straightline/state.json")
+    s = sub.add_parser("init", help="create LEDGER.md and .anti-sabotage/state.json")
     s.add_argument("--base", help="branch to watch, e.g. main")
     s.set_defaults(fn=_cmd_init)
     s = sub.add_parser("lock", help="record fingerprints of files that must not change silently")
@@ -369,11 +375,11 @@ def main(argv=None) -> int:
         root = find_root(Path.cwd())
         return a.fn(root, a)
     except SetupError as e:
-        print(f"straightline: {e}", file=sys.stderr)
+        print(f"anti-sabotage: {e}", file=sys.stderr)
         return 2
     except FileNotFoundError as e:
         if getattr(e, "filename", None) == "git" or "git" in str(e):
-            print("straightline: git was not found. Install git and make sure it is on PATH.",
+            print("anti-sabotage: git was not found. Install git and make sure it is on PATH.",
                   file=sys.stderr)
             return 2
         raise

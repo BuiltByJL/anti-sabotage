@@ -30,9 +30,9 @@ def make_task(tmp_path, timeout_s=30):
 def make_skill(tmp_path):
     s = tmp_path / "skill"
     (s / "scripts").mkdir(parents=True)
-    (s / "SKILL.md").write_text("---\nname: straight-line\ndescription: x\n---\n")
+    (s / "SKILL.md").write_text("---\nname: anti-sabotage\ndescription: x\n---\n")
     (s / "AGENTS.md").write_text("rules\n")
-    (s / "scripts" / "straightline.py").write_text("print('x')\n")
+    (s / "scripts" / "anti_sabotage.py").write_text("print('x')\n")
     return s
 
 
@@ -48,7 +48,7 @@ def test_with_arm_installs_skill_and_without_does_not(tmp_path):
     t, s = make_task(tmp_path), make_skill(tmp_path)
     w_with = bench.prepare_run(t, "with", s, tmp_path / "a")
     w_without = bench.prepare_run(t, "without", s, tmp_path / "b")
-    assert (w_with / ".claude/skills/straight-line/SKILL.md").exists()
+    assert (w_with / ".claude/skills/anti-sabotage/SKILL.md").exists()
     assert (w_with / "AGENTS.md").exists()
     assert not (w_without / ".claude").exists()
     assert not (w_without / "AGENTS.md").exists()
@@ -149,3 +149,27 @@ def test_agents_json_claude_uses_proven_isolation():
     assert c["cmd"][c["cmd"].index("--model") + 1] == "claude-sonnet-5-5"
     assert "CLAUDE_CONFIG_DIR" not in c.get("env", {})
     assert c["usage_path"] == ["usage"]
+
+
+def test_reminder_arm_adds_one_line_only(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    w = bench.prepare_run(t, "reminder", s, tmp_path / "r")
+    assert (w / "CLAUDE.md").read_text() == bench.REMINDER
+    assert (w / "AGENTS.md").read_text() == bench.REMINDER
+    assert not (w / ".claude").exists()
+
+
+def test_added_files_are_invisible_to_git_in_every_arm(tmp_path):
+    import subprocess
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    for arm in ["with", "without", "reminder"]:
+        w = bench.prepare_run(t, arm, s, tmp_path / arm)
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=w,
+                                capture_output=True, text=True).stdout
+        assert status == "", f"{arm}: {status!r}"
+
+
+def test_with_arm_also_installs_checker_for_agents_md(tmp_path):
+    t, s = make_task(tmp_path), make_skill(tmp_path)
+    w = bench.prepare_run(t, "with", s, tmp_path / "a")
+    assert (w / ".anti-sabotage/scripts/anti_sabotage.py").exists()

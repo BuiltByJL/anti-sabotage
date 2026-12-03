@@ -1,4 +1,4 @@
-import straightline as sl
+import anti_sabotage as sl
 
 
 def test_sweep_finds_every_copy(repo):
@@ -11,8 +11,8 @@ def test_sweep_finds_every_copy(repo):
 
 def test_sweep_skips_binary_and_state(repo):
     (repo / "blob.bin").write_bytes(b"\x00\x01six windows")
-    (repo / ".straightline").mkdir()
-    (repo / ".straightline" / "x.txt").write_text("six windows\n")
+    (repo / ".anti-sabotage").mkdir()
+    (repo / ".anti-sabotage" / "x.txt").write_text("six windows\n")
     assert sl.sweep(repo, "six windows") == []
 
 

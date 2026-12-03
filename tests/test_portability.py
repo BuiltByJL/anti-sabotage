@@ -1,14 +1,14 @@
-"""Windows-safety and CLI surface checks for scripts/straightline.py."""
+"""Windows-safety and CLI surface checks for scripts/anti_sabotage.py."""
 import ast
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-import straightline as sl
+import anti_sabotage as sl
 from conftest import git
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "straightline.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "anti_sabotage.py"
 COMMANDS = ["init", "lock", "drift", "git", "compare", "sweep"]
 
 
@@ -88,7 +88,7 @@ def test_output_survives_a_console_that_cannot_print_the_text(repo):
 def test_version():
     r = _run_script("--version")
     assert r.returncode == 0
-    assert r.stdout.strip() == "straightline 0.1.0"
+    assert r.stdout.strip() == "anti-sabotage 0.1.0"
 
 
 def test_help_lists_every_command_with_a_description():
