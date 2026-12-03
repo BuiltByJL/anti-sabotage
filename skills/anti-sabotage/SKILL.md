@@ -32,7 +32,8 @@ setup error; never a pass.
 
 | Command | What it does |
 |---|---|
-| `init --base main --goal "<goal>" --constraint "<user's words>" --done-when "<cmd>" --lock <paths> --run "<test cmd>" --mode sprint` | One call: writes and locks LEDGER.md, locks the paths, runs the tests once, prints a cheat sheet. Flags `--constraint`, `--done-when` repeat. The ledger stays local (git ignores it) unless the user asks (`--shared`). |
+| `init --base main --goal "<goal>" --constraint "<user's words>" --done-when "<cmd>" --lock <paths> --run "<test cmd>" --mode sprint` | One call: writes and locks LEDGER.md, locks the paths, runs the tests once, prints a cheat sheet. `--constraint`, `--done-when` repeat. Ledger stays local unless `--shared`. |
+| `constraint "<words>"` | Appends a user limit. |
 | `status` | Session start: Mode, Goal, Constraints, Open, Dead ends, Handoff, drift, base. |
 | `run [--label NAME] -- <command...>` | Exit 1 if it failed, printed nothing, ran 0 tests, or fewer than the label's highest count (a deliberate cut: `--accept-count N`). Logs one claim line per label. |
 | `git [--no-fetch]` | Fetches; reports MOVED (someone else changed the base) or OVERLAP. |

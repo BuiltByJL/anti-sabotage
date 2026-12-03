@@ -712,7 +712,10 @@ def _cmd_lock(root, a):
     return 1 if rep["empty"] else 0
 
 
-def add_constraint(root: Path, words: str) -> None:
+_PLACEHOLDER = {ln.strip() for ln in _sections(LEDGER_FALLBACK)["constraints"] if ln.strip()}
+
+
+def add_constraint(root: Path, words: str) -> list:
     """Append one user limit to ## Constraints and re-lock LEDGER.md with no alert: adding a limit only
     narrows the work, so it is not drift. Refused when the locked part already drifted (that is not laundered)."""
     words = " ".join(words.split())
@@ -727,15 +730,24 @@ def add_constraint(root: Path, words: str) -> None:
         if locked is not None and _fingerprint(root, LEDGER) != locked:
             raise DriftRefused("LEDGER.md's Goal, Constraints or Done when already changed since it was locked, "
                                "so the new limit was not added. Run `drift`, sort that out first.")
-        body = [ln.rstrip("\r\n") for ln in _sections(_read_keep_newlines(p)).get("constraints", [])]
-        if body and body[0].strip().startswith("(the user's limits"):
-            body = []  # the template's placeholder
+        before = _read_keep_newlines(p)
+        old = [ln.rstrip("\r\n") for ln in _sections(before).get("constraints", [])]
+        # Append only. Drop just the template's own placeholder lines; every other line stays.
+        body = [ln for ln in old if ln.strip() not in _PLACEHOLDER]
         while body and not body[-1].strip():
             body.pop()
-        _write_atomic(p, _fill_section(_read_keep_newlines(p), "Constraints", body + [f"- {words}"]))
+        _write_atomic(p, _fill_section(before, "Constraints", body + [f"- {words}"]))
+        kept = [ln.rstrip() for ln in _sections(_read_keep_newlines(p)).get("constraints", [])]
+        lost = [ln for ln in body if ln.strip() and ln.rstrip() not in kept]
+        if lost:
+            _write_atomic(p, before)
+            raise DriftRefused("The new limit was not added: writing it would have removed "
+                               + "; ".join(repr(ln.strip()) for ln in lost)
+                               + ". LEDGER.md is back as it was.")
         if locked is not None:
             state["locked"][LEDGER] = _fingerprint(root, LEDGER)
             _save_state(root, state)
+        return [ln for ln in body if ln.strip()]
 
 
 class DriftRefused(Exception):
@@ -744,12 +756,16 @@ class DriftRefused(Exception):
 
 def _cmd_constraint(root, a):
     try:
-        add_constraint(root, a.text)
+        earlier = add_constraint(root, a.text)
     except DriftRefused as e:
         print(str(e))
         return 1
     print("Added to Constraints in LEDGER.md (append only; not drift). Ask the user before any change "
           "that touches it.")
+    print("Constraints before this one (check the new line does not loosen them):")
+    for ln in earlier or ["(none)"]:
+        print(f"  {ln.strip()}")
+    print(f"New: - {' '.join(a.text.split())}")
     return 0
 
 
@@ -1175,6 +1191,10 @@ def _similar_best(runs: dict, argv: list):
 _SHELL_OPS = re.compile(r"[|&;<>()$`\n]")
 
 
+def _bash():
+    return shutil.which("bash")
+
+
 def run_string(root: Path, command: str, label=None, cwd=None, echo=False, silent_ok=False) -> int:
     """Run a command written as one string (Done when, init --run). A string with shell operators
     (| && ; > < $ ...) goes through the shell, so `a | grep -q PASS` means what it says."""
@@ -1205,7 +1225,14 @@ def run_command(root: Path, argv: list, label=None, cwd=None, accept_count=None,
     label = label or command
     exe = shutil.which(argv[0])  # also finds npm.cmd and the like on Windows
     if shell is not None:
-        code, out = _run(shell, Path(cwd or root), echo=echo)
+        # bash with pipefail: a pipe fails if any part fails (`pytest | tail -3` must not pass on a
+        # failing test). With no bash the result is unknown, so it fails as "could not check".
+        bash = _bash()
+        if bash is None:
+            code, out = 2, "could not check: bash was not found, and a command with | needs it to see every part's exit\n"
+            print(out, end="")
+        else:
+            code, out = _run([bash, "-o", "pipefail", "-c", shell], Path(cwd or root), echo=echo)
     elif exe is None:
         code, out = 127, f"command not found: {argv[0]}\n"
         print(out, end="")

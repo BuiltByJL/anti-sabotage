@@ -24,6 +24,11 @@ Source: docs/reviews/2026-12-03-v03-review.md. Each fix has a test in tests/test
 - **B9** Outside git, `init` snapshots the project files; `done` sizes the change from it (old plus new lines of each
   changed file: an upper bound, never under-counted). Folders over 20,000 files get no snapshot: size unknown,
   reviewer needed, as before.
+- **Re-review N1 N2 N3 (+N4 text)** (docs/reviews/2026-12-03-v031-rereview.md): shell-mode commands run as
+  `bash -o pipefail -c`, so `pytest -q | tail -3` with a failing test and `nosuchtool | tail -1` now fail (no bash:
+  exit 2 "could not check"); `constraint` only appends, drops just the template placeholder lines, restores the file
+  and exits 1 if any earlier line would be lost, and prints the earlier limits beside the new one. SKILL.md table
+  gains the `constraint` row (init row shortened to stay within the 1,300-word body budget). Tests `test_n*` in tests/test_v031.py failed first.
 
 ### Changed tests
 - `test_reviewer_needed_after_a_checker_failed_then_cleared_by_a_pass` now clears with `done --final` (B3).

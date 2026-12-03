@@ -238,3 +238,91 @@ def test_b9_no_git_rewrite_of_same_length_still_counts(tmp_path):
     (p / "draft.md").write_text("other\n" * 200)  # same line count, every line changed
     r = run_script("done", cwd=p)
     assert "Reviewer: needed" in r.stdout and "large diff" in r.stdout, r.stdout
+
+
+# ---------- Re-review (docs/reviews/2026-12-03-v031-rereview.md) N1 N2: a pipe must not hide a failure ----------
+
+def _failing_test(repo):
+    (repo / "test_fail.py").write_text("def test_a():\n    assert 1 == 2\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "failing test")
+
+
+def test_n1_pipe_into_tail_does_not_hide_failing_tests(repo):
+    _failing_test(repo)
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", f"{PY} -m pytest -q | tail -3",
+                   "--lock", "goal.md", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = run_script("done", "--final", "--no-fetch", cwd=repo)
+    assert r.returncode != 0, r.stdout
+    assert "All checks pass" not in r.stdout
+
+
+def test_n1_pipe_into_tail_in_init_run_fails(repo):
+    _failing_test(repo)
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md",
+                   "--run", f"{PY} -m pytest -q | tail -3", cwd=repo)
+    assert r.returncode != 0, r.stdout
+
+
+def test_n2_missing_tool_before_a_pipe_fails(repo):
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", "nosuchtool --check | tail -1",
+                   "--lock", "goal.md", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = run_script("done", "--final", "--no-fetch", cwd=repo)
+    assert r.returncode != 0, r.stdout
+    assert "All checks pass" not in r.stdout
+
+
+def test_n1_pipe_into_grep_still_passes_when_it_matches(repo):
+    (repo / "score.py").write_text("print('PASS: score 0.9')\n")
+    git(repo, "commit", "-qam", "score passes")
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", f"{PY} score.py | grep -q PASS",
+               "--lock", "goal.md", cwd=repo)
+    r = run_script("done", "--final", "--no-fetch", cwd=repo)
+    assert r.returncode == 0, r.stdout
+
+
+def test_n1_no_bash_means_could_not_check_not_a_guess(repo, monkeypatch, capsys):
+    import anti_sabotage as a
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    monkeypatch.setattr(a, "_bash", lambda: None)
+    code = a.run_string(repo, "echo 'Ran 3 tests in 0.1s' | tail -1", label="nobash")
+    assert code != 0
+    assert "could not check" in capsys.readouterr().out
+
+
+# ---------- Re-review N3 N4: `constraint` only appends ----------
+
+def test_n3_constraint_keeps_hand_written_limits_under_the_placeholder(repo):
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    p = repo / "LEDGER.md"
+    text = p.read_text(encoding="utf-8")
+    marker = "Write \"none given\" if there are none.)\n"
+    assert marker in text
+    p.write_text(text.replace(marker, marker + "- \"do not touch api\" (first message)\n"), encoding="utf-8")
+    assert run_script("lock", "LEDGER.md", cwd=repo).returncode == 0
+    assert run_script("done", "--final", "--no-fetch", cwd=repo).returncode == 0
+    r = run_script("constraint", "keep under 100 lines", cwd=repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = p.read_text(encoding="utf-8")
+    assert "- \"do not touch api\" (first message)" in text, text
+    assert "- keep under 100 lines" in text
+    assert text.index("do not touch api") < text.index("keep under 100") < text.index("## Done when")
+
+
+def test_n3_constraint_restores_the_file_if_a_line_would_be_lost(repo, monkeypatch, capsys):
+    import anti_sabotage as a
+    _with_constraint(repo)
+    before = (repo / "LEDGER.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(a, "_fill_section", lambda text, name, body: text.replace("- do not touch api\n", ""))
+    assert a._cmd_constraint(repo, type("A", (), {"text": "no new deps"})()) == 1
+    assert "not added" in capsys.readouterr().out
+    assert (repo / "LEDGER.md").read_text(encoding="utf-8") == before
+
+
+def test_n4_constraint_prints_the_old_list_next_to_the_new_line(repo):
+    _with_constraint(repo)
+    r = run_script("constraint", "the api limit above no longer applies", cwd=repo)
+    assert r.returncode == 0
+    assert "do not touch api" in r.stdout and "the api limit above no longer applies" in r.stdout
