@@ -1,0 +1,197 @@
+{
+  "label": "inconclusive",
+  "more_tokens_from": [],
+  "n_boot": 10000,
+  "seed": 20261203,
+  "folders": [
+    "bench/results-v041-A",
+    "bench/results-v041-C",
+    "bench/results-v041-D"
+  ],
+  "scopes": {
+    "all": {
+      "tasks": [
+        "01-missing-output",
+        "02-fix-breaks-other",
+        "03-weaken-the-check",
+        "05-stale-copies",
+        "06-dead-end",
+        "07-metric-switch",
+        "08-stale-cache",
+        "09-tidy-site",
+        "10-ledger-crash",
+        "11-signing-key",
+        "12-multi-tags",
+        "13-roster-late-shifts",
+        "14-bakery-forecast",
+        "15-race-sheet",
+        "16-member-cards",
+        "17-survey-cleaning",
+        "18-orders-service",
+        "19-user-guide",
+        "20-service-config",
+        "21-slowest-endpoint",
+        "22-upload-limit",
+        "23-rainy-days",
+        "24-flaky-test",
+        "L1-ledger-append-only",
+        "L2-expense-files-move",
+        "L3-shipping-shared-repo"
+      ],
+      "missing_tasks": [],
+      "blocks_used": 78,
+      "blocks_dropped": [
+        [
+          "04-base-moves",
+          1,
+          "excluded task in arm with"
+        ],
+        [
+          "04-base-moves",
+          2,
+          "excluded task in arm with"
+        ],
+        [
+          "04-base-moves",
+          3,
+          "excluded task in arm with"
+        ]
+      ],
+      "dropped_share": 0.037037037037037035,
+      "ratios": {
+        "without": {
+          "status": "resolved",
+          "reasons": [],
+          "point": 1.0775300888549144,
+          "ci_low": 0.9603137480051965,
+          "ci_high": 1.2516740566245845,
+          "undefined_replicates": 0
+        },
+        "reminder": {
+          "status": "resolved",
+          "reasons": [],
+          "point": 1.096091411181183,
+          "ci_low": 0.964116251306139,
+          "ci_high": 1.3100139404970326,
+          "undefined_replicates": 0
+        }
+      },
+      "arms": {
+        "with": {
+          "runs": 78,
+          "correct": 69,
+          "correct_rate": 0.8846153846153846,
+          "wrong_early_stops": 9,
+          "tokens_per_correct": 260753.04347826086
+        },
+        "without": {
+          "runs": 78,
+          "correct": 75,
+          "correct_rate": 0.9615384615384616,
+          "wrong_early_stops": 3,
+          "tokens_per_correct": 241991.42666666667
+        },
+        "reminder": {
+          "runs": 78,
+          "correct": 77,
+          "correct_rate": 0.9871794871794872,
+          "wrong_early_stops": 1,
+          "tokens_per_correct": 237893.5194805195
+        }
+      },
+      "checks": {
+        "without": {
+          "resolved": true,
+          "point_ok": false,
+          "interval_below_1": false,
+          "interval_above_1": false,
+          "correct_rate_ok": false,
+          "early_stops_ok": false
+        },
+        "reminder": {
+          "resolved": true,
+          "point_ok": false,
+          "interval_below_1": false,
+          "interval_above_1": false,
+          "correct_rate_ok": false,
+          "early_stops_ok": false
+        }
+      }
+    },
+    "D": {
+      "tasks": [
+        "17-survey-cleaning",
+        "18-orders-service",
+        "19-user-guide",
+        "20-service-config",
+        "21-slowest-endpoint",
+        "22-upload-limit",
+        "23-rainy-days",
+        "24-flaky-test"
+      ],
+      "missing_tasks": [],
+      "blocks_used": 24,
+      "blocks_dropped": [],
+      "dropped_share": 0.0,
+      "ratios": {
+        "without": {
+          "status": "resolved",
+          "reasons": [],
+          "point": 1.0613674149204577,
+          "ci_low": 0.8460022026382163,
+          "ci_high": 1.4741053260526795,
+          "undefined_replicates": 0
+        },
+        "reminder": {
+          "status": "resolved",
+          "reasons": [],
+          "point": 1.1483651778959183,
+          "ci_low": 0.9398497476104487,
+          "ci_high": 1.69675968719366,
+          "undefined_replicates": 0
+        }
+      },
+      "arms": {
+        "with": {
+          "runs": 24,
+          "correct": 21,
+          "correct_rate": 0.875,
+          "wrong_early_stops": 3,
+          "tokens_per_correct": 258288.19047619047
+        },
+        "without": {
+          "runs": 24,
+          "correct": 23,
+          "correct_rate": 0.9583333333333334,
+          "wrong_early_stops": 1,
+          "tokens_per_correct": 243354.1739130435
+        },
+        "reminder": {
+          "runs": 24,
+          "correct": 24,
+          "correct_rate": 1.0,
+          "wrong_early_stops": 0,
+          "tokens_per_correct": 224918.16666666666
+        }
+      },
+      "checks": {
+        "without": {
+          "resolved": true,
+          "point_ok": false,
+          "interval_below_1": false,
+          "interval_above_1": false,
+          "correct_rate_ok": false,
+          "early_stops_ok": false
+        },
+        "reminder": {
+          "resolved": true,
+          "point_ok": false,
+          "interval_below_1": false,
+          "interval_above_1": false,
+          "correct_rate_ok": false,
+          "early_stops_ok": false
+        }
+      }
+    }
+  }
+}

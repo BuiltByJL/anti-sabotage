@@ -35,3 +35,17 @@ Order: D first, then C, then A.
   `python3 bench/schedule.py --run --parallel 2 --tasks 13,14,15,16 --arms with,without,reminder --tool claude --reps 3 --seed 20261203 --tasks-dir bench/tasks-v03-heldout --out bench/results-v041-C`
 - A (sets A, B, L; 135 planned runs = 15 x 3 x 3; task 04 runs but the code excludes it):
   `python3 bench/schedule.py --run --parallel 2 --tasks 01,02,03,04,05,06,07,08,09,10,11,12,L1,L2,L3 --arms with,without,reminder --tool claude --reps 3 --seed 20261203 --tasks-dir bench/tasks --out bench/results-v041-A`
+
+## Counted run: what happened
+Wall times from `date +%s` around each schedule.py command; all three exited 0 (no usage limit).
+- D: 72 of 72 runs, 1033 s. C: 36 of 36, 1126 s. A: 135 of 135, 1462 s.
+- Every result: `cli_version` 2.1.336; one experiment_id per folder (checked over every top-level *.json).
+- Infra or grade errors after all batches (summarize.py `is_infra`, `grade_error`, `tokens_incomplete`): only task
+  04-base-moves, all 9 runs (3 blocks x 3 arms), "event second_session.py (due 15 s) never fired". None in C or D.
+
+## Re-runs (PREREG "Infra or grade errors")
+Re-run once, all three arms of every block with an error, one run at a time, 86 s in total:
+`python3 bench/run.py --task 04 --arm <with|without|reminder> --tool claude --rep <1|2|3> --tasks-dir bench/tasks --out bench/results-v041-A --force`
+(the old results moved to bench/results-v041-A/superseded/ as `.attempt1`). Result: all 9 failed again the same way
+(every agent ended in 8-13 s, before the 15 s event), so the 3 blocks stay dropped. Task 04 is excluded from every
+measure anyway (DEVIATIONS-AFTER-LOCK.md); claim.py lists the three blocks as "excluded task".

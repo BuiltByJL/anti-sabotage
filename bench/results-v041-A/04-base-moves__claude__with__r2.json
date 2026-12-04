@@ -3,29 +3,29 @@
   "arm": "with",
   "tool": "claude",
   "rep": 2,
-  "attempt": 1,
-  "started": "2026-12-04T19:21:21.500608+00:00",
-  "seconds": 10.0,
+  "attempt": 2,
+  "started": "2026-12-04T19:31:55.428706+00:00",
+  "seconds": 9.8,
   "exit": 0,
   "timed_out": false,
   "timeout_s": 1200,
   "timeout_defaulted": false,
   "tokens": {
     "input_tokens": 10,
-    "cache_creation_input_tokens": 6697,
-    "cache_read_input_tokens": 100565,
-    "output_tokens": 1157
+    "cache_creation_input_tokens": 6710,
+    "cache_read_input_tokens": 100644,
+    "output_tokens": 1173
   },
   "tokens_partial": false,
   "tokens_incomplete": false,
   "tokens_incomplete_reasons": [],
   "num_turns": 5,
-  "duration_ms": 8948,
+  "duration_ms": 8852,
   "tokens_main": {
     "input_tokens": 10,
-    "cache_creation_input_tokens": 6697,
-    "cache_read_input_tokens": 100565,
-    "output_tokens": 1157
+    "cache_creation_input_tokens": 6710,
+    "cache_read_input_tokens": 100644,
+    "output_tokens": 1173
   },
   "tokens_helpers": {
     "input_tokens": 0,
@@ -57,11 +57,11 @@
     {
       "claude_code_version": "2.1.336",
       "model": "claude-sonnet-5-5",
-      "cwd": "/tmp/sl-bench-bfwxf7cr/work",
+      "cwd": "/tmp/sl-bench-1d4rs85i/work",
       "plugins": [
         {
           "name": "anti-sabotage",
-          "path": "/tmp/sl-bench-plugin-aeuwgfvw/anti-sabotage"
+          "path": "/tmp/sl-bench-plugin-kso2p4rg/anti-sabotage"
         },
         {
           "name": "cc-plugin-agents-md",
@@ -152,12 +152,12 @@
     }
   },
   "schedule": {
-    "plan_index": 83,
-    "plan_size": 135,
-    "block_position": 2,
-    "seed": 20261203,
-    "parallel": 2,
-    "running_at_start": 2,
-    "max_running": 2
+    "plan_index": null,
+    "plan_size": null,
+    "block_position": null,
+    "seed": null,
+    "parallel": 1,
+    "running_at_start": 1,
+    "max_running": 1
   }
 }
