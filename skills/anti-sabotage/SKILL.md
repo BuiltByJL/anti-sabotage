@@ -19,10 +19,11 @@ Before any push or merge, fetch (`check git`); if the base moved, integrate and 
 
 ## Where the standing rules come from
 
-In Claude Code, the hooks save the user's messages to `.anti-sabotage/requests.md` and show recent
-sentences that look like rules at session start (capped). `check rules` lists them all. The pattern reads English
-only and can miss a rule: if one the user gave is not listed, `check rules add "<their words>"`. In Codex or Cursor
-nothing is captured: run `check rules` yourself and add each new rule the same way.
+In Claude Code with the plugin installed (hooks), they save the user's messages to `.anti-sabotage/requests.md`
+and show recent sentences that look like rules at session start (capped). `check rules` lists them all. The pattern
+reads English only and can miss a rule: if one the user gave is not listed, `check rules add "<their words>"`.
+Otherwise (Codex, Cursor, a skill-only install) nothing is captured: at session start run `check rules` yourself
+and add new rules the same way.
 A user lifts a rule: `check rules drop <number> --user-said "<their words>"`.
 
 ## The checker

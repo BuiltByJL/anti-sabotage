@@ -1,10 +1,10 @@
 # Install
 
-Repo: `JLFinance25/straight-line` today; it will be renamed `anti-sabotage`. Until the rename, use the current name in the commands below (GitHub redirects after a rename, but do not rely on that before it happens).
+Repo: `JLFinance25/anti-sabotage`. The repo will be renamed to `anti-sabotage` before release; the commands below already use that final name.
 
 The skill files live in `skills/anti-sabotage/`. `AGENTS.md` stays at the repo root.
 
-Capture of the user's standing rules is automatic only in Claude Code, and only with the plugin install (section 1): its hooks log the user's messages to `.anti-sabotage/requests.md` and show the tiny core plus recent sentences that look like rules at session start. The rule pattern reads English only and can miss a rule; the agent then adds it with `check rules add "<the user's words>"`. Everywhere else (sections 2 to 4) capture is manual: nothing runs on its own, and the agent records each rule with `check rules add`.
+Capture of the user's standing rules is automatic only in Claude Code, and only with the plugin install (section 1): its hooks log the user's messages to `.anti-sabotage/requests.md` and show the tiny core plus recent sentences that look like rules at session start. The rule pattern reads English only and can miss a rule; the agent then adds it with `check rules add "<the user's words>"`. Everywhere else (sections 2 to 4) capture is manual: nothing runs on its own; the agent runs `check rules` at session start and records each new rule with `check rules add`.
 
 `check run -- <test command>` and `check git` work in any folder with no setup. Setup is one `check init`, run only when the user asks or before a merge, push, submit or publish on long work; small jobs run no setup.
 
@@ -15,7 +15,7 @@ Capture of the user's standing rules is automatic only in Claude Code, and only 
 /plugin install anti-sabotage@anti-sabotage
 ```
 
-Shell form: `claude plugin marketplace add <owner>/<repo>` then `claude plugin install anti-sabotage@anti-sabotage`.
+Shell form: `claude plugin marketplace add JLFinance25/anti-sabotage` then `claude plugin install anti-sabotage@anti-sabotage`.
 Source: code.claude.com/docs/en/plugins/create-marketplace. Format (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `skills/<name>/SKILL.md` at the plugin root, `"source": "./"`) is from the plugin manifest reference. `claude plugin validate .` passed. Not tested: an actual install from GitHub (the repo is private; needs push access and git credentials).
 
 ## 2. `npx skills add` (vercel-labs/skills) (VERIFIED for discovery, UNVERIFIED by a real run)
@@ -26,7 +26,7 @@ npx skills add JLFinance25/anti-sabotage
 
 The skills repo's docs/creating-skills.md says the CLI searches `skills/` (and the repo root, and plugin manifests) for `SKILL.md`. The command syntax `npx skills add <owner>/<repo>` is from its README. I did not run it (it would install to this machine).
 
-This installs the skill folder only, with no hooks, so capture is manual even in Claude Code: the agent runs `check rules` and records each new rule with `check rules add`.
+This installs the skill folder only, with no hooks, so capture is manual even in Claude Code without the plugin: the agent runs `check rules` at session start and records each new rule with `check rules add`.
 
 ## 3. Codex (UNVERIFIED in part)
 

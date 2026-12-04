@@ -70,9 +70,20 @@ def _assert_not_saved(code, out, err, project):
     assert not (project / ".anti-sabotage" / "requests.md").exists()
 
 
-def test_bad_git_dir_inside_a_checkout_is_not_written(repo, hook_no_core):
+def test_bad_git_dir_in_the_environment_is_ignored(repo, hook_no_core):
+    # Round 4: the hook removes GIT_DIR and the other git variables; the project's own .git decides.
     code, out, err = say(hook_no_core, repo, "Never push to main.", env_extra={"GIT_DIR": "/nonexistent/.git"})
-    _assert_not_saved(code, out, err, repo)
+    assert (code, out, err) == (0, "", "")
+    assert (repo / ".anti-sabotage" / "requests.md").is_file()
+    assert git(repo, "status", "--porcelain", "-uall") == ""
+
+
+def test_a_git_file_that_points_nowhere_is_not_written(tmp_path, hook_no_core):
+    project = tmp_path / "broken"
+    project.mkdir()
+    (project / ".git").write_text("gitdir: /nonexistent/.git\n", encoding="utf-8")
+    code, out, err = say(hook_no_core, project, "Never push to main.")
+    _assert_not_saved(code, out, err, project)
 
 
 def test_worktree_with_a_moved_admin_folder_is_not_written(repo, hook_no_core, tmp_path):
@@ -84,10 +95,12 @@ def test_worktree_with_a_moved_admin_folder_is_not_written(repo, hook_no_core, t
     _assert_not_saved(code, out, err, wt)
 
 
-def test_checker_exclude_update_refuses_a_git_folder_git_cannot_read(repo, monkeypatch):
-    monkeypatch.setenv("GIT_DIR", "/nonexistent/.git")
+def test_checker_exclude_update_refuses_a_git_folder_git_cannot_read(tmp_path):
+    project = tmp_path / "broken"
+    project.mkdir()
+    (project / ".git").write_text("gitdir: /nonexistent/.git\n", encoding="utf-8")  # a .git git cannot read
     with pytest.raises(H.Unsafe):
-        H.add_to_git_exclude(repo, ["/x"], "# test")
+        H.add_to_git_exclude(project, ["/x"], "# test")
 
 
 def test_a_folder_with_no_git_anywhere_is_still_written(tmp_path, hook_no_core):

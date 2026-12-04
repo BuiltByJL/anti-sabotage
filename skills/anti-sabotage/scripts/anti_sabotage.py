@@ -525,7 +525,8 @@ def _keep_local(root: Path) -> None:
         raise SetupError(f"could not keep the work log out of git ({e}).") from None
 
 
-def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, shared=False) -> dict:
+def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, shared=False,
+         no_tests=False) -> dict:
     if _inside_git_dir(root):
         raise SetupError(f"{root} is inside git's own .git folder. Run init from the project folder.")
     if (root / STATE_DIR / STATE_FILE).exists():
@@ -554,6 +555,8 @@ def init(root: Path, base, goal=None, constraints=(), done_when=(), mode=None, s
     (root / STATE_DIR).mkdir(exist_ok=True)
     state = {"version": STATE_VERSION, "locked": {}, "folders": {}, "runs": {}, "base": base_info,
              "install": _install_files(root)}
+    if no_tests:  # declared at setup: `done` then passes with no test command, and says UNVERIFIED
+        state["no_tests"] = True
     head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=root, capture_output=True, **TEXT)
     if head.returncode == 0:
         state["since"] = head.stdout.strip()  # the gate's diff size is measured from here
@@ -687,7 +690,9 @@ def _cmd_init(root, a):
             raise SetupError(f"Cannot lock {typed}: no such file or folder")
     if a.run and not a.run.strip():
         raise SetupError("--run is empty.")
-    init(root, a.base, a.goal, a.constraint or (), a.done_when or (), a.mode, a.shared)
+    if a.run and a.no_tests:
+        raise SetupError("--run and --no-tests contradict each other: give the test command, or declare none.")
+    init(root, a.base, a.goal, a.constraint or (), a.done_when or (), a.mode, a.shared, no_tests=a.no_tests)
     if not (a.goal or a.done_when or paths or a.run):
         print(f"Set up anti-sabotage in {root}. Next: fill in LEDGER.md, then lock the goal, checks and "
               f"scorer: {cmd('lock LEDGER.md <test folder> <scorer>')}")
@@ -830,8 +835,13 @@ def _uncommitted(path: Path, ignore_ledger: bool = False) -> list:
     Raises SetupError when `git status` fails: an unreadable tree is "could not check", not "no changes".
     """
     # -z: no quoting of unusual names. -uall: files, not folders. --no-renames: old and new names.
-    r = subprocess.run(["git", "status", "--porcelain", "-z", "-uall", "--no-renames"], cwd=path,
-                       capture_output=True, **TEXT)
+    try:
+        r = subprocess.run(["git", "status", "--porcelain", "-z", "-uall", "--no-renames"], cwd=path,
+                           capture_output=True, **TEXT)
+    except PermissionError:
+        raise SetupError(f"could not check: {path}: permission denied") from None
+    except NotADirectoryError:
+        raise SetupError(f"could not check: {path}: not a folder") from None
     if r.returncode != 0:
         why = r.stderr.strip().splitlines()[0] if r.stderr.strip() else f"exit {r.returncode}"
         raise SetupError(f"could not check uncommitted changes in {path}: git status failed ({why}).")
@@ -847,34 +857,112 @@ def _is_ancestor(root: Path, a: str, b: str) -> bool:
 
 
 def _upstream(root: Path):
-    """(remote or None, ref) of the current branch's upstream, e.g. ("origin", "origin/main"); None if none."""
-    r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd=root,
-                       capture_output=True, **TEXT)
-    if r.returncode != 0 or not r.stdout.strip():
-        return None
+    """(remote or None, ref) of the current branch's upstream, e.g. ("origin", "origin/main"); None if none.
+
+    Read from the branch's settings, so an upstream deleted on the remote is still named (and then reported
+    as gone), not mistaken for "no upstream"."""
     branch = git(root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
-    remote = git(root, "config", "--get", f"branch.{branch}.remote", check=False) if branch else ""
-    return (remote if remote and remote != "." else None), r.stdout.strip()
+    if not branch:
+        return None
+    out = git(root, "for-each-ref", "--format=%(upstream:short)", f"refs/heads/{branch}", check=False)
+    name = out.splitlines()[0].strip() if out else ""
+    if not name:
+        return None
+    remote = git(root, "config", "--get", f"branch.{branch}.remote", check=False)
+    return (remote if remote and remote != "." else None), name
+
+
+def _has_ref(root: Path, ref: str) -> bool:
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=root,
+                          capture_output=True).returncode == 0
+
+
+def _default_branch(root: Path, remote: str):
+    """The remote's default branch as a ref (e.g. origin/main): <remote>/HEAD, else <remote>/main or
+    <remote>/master. None when none of them exists."""
+    head = git(root, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD", check=False)
+    for ref in ([head] if head else []) + [f"{remote}/main", f"{remote}/master"]:
+        if _has_ref(root, f"refs/remotes/{ref}"):
+            return ref
+    return None
+
+
+def _need_git_repo(root: Path) -> None:
+    r = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=root, capture_output=True, **TEXT)
+    if r.returncode != 0:
+        errs = [ln for ln in r.stderr.splitlines() if ln.strip()]
+        if any("not a git repository" in ln for ln in errs):
+            raise SetupError(f"could not check: not a git repository ({_shown(root)}). Run it from the "
+                             "project's git folder.")
+        raise SetupError(f"could not check: git failed: {_git_error_line(errs, r.returncode)}")
+
+
+def _git_error_line(errs: list, code) -> str:
+    """git's own error line: the 'fatal:' one when there is one."""
+    return next((ln for ln in errs if ln.startswith("fatal:")), errs[0] if errs else f"exit {code}")
+
+
+def _other_worktrees(root: Path):
+    """(copies with unsaved changes, [(copy, why it could not be checked)]) for the repo's other worktrees.
+
+    A worktree folder that is missing is skipped only when git also marks it prunable (and not locked):
+    git marks a folder it cannot read as prunable too, so a folder that exists but cannot be read is
+    "could not check", never skipped."""
+    dirty, unreadable = [], []
+    here = root.resolve()
+    for block in git(root, "worktree", "list", "--porcelain").split("\n\n"):
+        fields = block.splitlines()
+        line = next((f for f in fields if f.startswith("worktree ")), None)
+        if line is None:
+            continue
+        raw = Path(line[len("worktree "):])
+        p = raw.resolve()
+        if p == here:
+            continue
+        prunable = any(f.startswith("prunable") for f in fields)
+        try:
+            with os.scandir(p):
+                pass
+        except (FileNotFoundError, NotADirectoryError):
+            if not prunable:  # e.g. a locked worktree on a drive that is not connected
+                unreadable.append((str(p), "folder not found, but git still lists it"))
+            continue
+        except PermissionError:
+            unreadable.append((str(p), "permission denied"))
+            continue
+        except OSError as e:
+            unreadable.append((str(p), e.strerror or type(e).__name__))
+            continue
+        try:
+            if _uncommitted(p):
+                dirty.append(str(p))
+        except SetupError:
+            unreadable.append((str(p), "git status failed"))
+    return dirty, unreadable
 
 
 def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) -> dict:
-    """The race check. With no setup here it compares the branch with its upstream (or --base),
-    as it is now: nothing is recorded, so nothing is written."""
+    """The race check. The base is --base, else the recorded base, else the branch's upstream (then the
+    remote's default branch is checked too). With no setup here nothing is recorded, so nothing is written.
+
+    One rule for BEHIND everywhere: after the fetch, a base with commits that are not in HEAD is BEHIND,
+    whatever was recorded or accepted."""
+    _need_git_repo(root)
     set_up = (root / STATE_DIR / STATE_FILE).exists()
     state = load_state(root) if set_up else {"base": None}
     recorded_base = state["base"] or {}
     upstream = None
-    if not set_up and not base:
+    if not base and not recorded_base.get("branch"):
         found = _upstream(root)
         if found is None:
+            if set_up:
+                raise SetupError(f"No base branch recorded, and no upstream branch for the current branch. "
+                                 f"Record one: {cmd('accept-base --base main')}  (or pass --base)")
             raise SetupError("could not check: no upstream branch for the current branch, and no setup here "
                              "to name a base. Set one (git push -u origin <branch>) or pass --base <branch>.")
         remote, upstream = found
         base = upstream
     base = base or recorded_base.get("branch")
-    if not base:
-        raise SetupError(f"No base branch recorded. Record one: {cmd('accept-base --base main')}  "
-                         "(or pass --base)")
     if upstream is not None:
         has_origin = remote is not None
     else:
@@ -882,7 +970,8 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
         has_origin = "origin" in git(root, "remote").split()
     if fetch and has_origin:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password prompt
-        code, out = _run(["git", "fetch", "--quiet", remote], root, timeout=fetch_timeout, env=env)
+        # --prune: a branch deleted on the remote is dropped here too, never compared as a stale copy.
+        code, out = _run(["git", "fetch", "--quiet", "--prune", remote], root, timeout=fetch_timeout, env=env)
         if code != 0:
             # A fetch also fails when the local repository cannot be read (a corrupt index, say): name that,
             # not the connection. `git status` reads the index; if it fails too, the local repo is the problem.
@@ -898,23 +987,26 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
                    else next((ln for ln in said if ln.startswith("fatal:")), said[0] if said else f"exit {code}"))
             raise SetupError(f"could not reach the remote, base not checked ({why}). Fix the "
                              "connection and run again; --no-fetch checks the last fetched copy instead.")
+    if upstream is not None and not _has_ref(root, upstream):
+        raise SetupError(f"could not check: upstream branch {upstream} no longer exists. Push this branch "
+                         "again (git push -u <remote> <branch>) or pass --base <branch>.")
     ref = _base_ref(root, base)
     current = _rev(root, ref, f"Base {ref}")
     recorded = recorded_base.get("commit") if recorded_base.get("branch") == base else None
     merge_base = git(root, "merge-base", "HEAD", ref)
     mine = _changed_files(root, merge_base, "HEAD") | set(_uncommitted(root))
     theirs = _changed_files(root, merge_base, ref)
-    dirty, unreadable = [], []
-    here = root.resolve()
-    for line in git(root, "worktree", "list", "--porcelain").splitlines():
-        if line.startswith("worktree "):
-            p = Path(line[len("worktree "):]).resolve()
-            if p != here and p.exists():
-                try:
-                    if _uncommitted(p):
-                        dirty.append(str(p))
-                except SetupError:
-                    unreadable.append(str(p))
+    dirty, unreadable = _other_worktrees(root)
+    # The base came from the upstream (e.g. origin/feat): the merge target is likely the remote's default
+    # branch, so it is checked too. No remote (a local upstream): there is no remote default branch.
+    default_ref = default_unchecked = None
+    behind_default = 0
+    if upstream is not None and remote is not None:
+        default_ref = _default_branch(root, remote)
+        if default_ref is None:
+            default_unchecked = f"no {remote}/HEAD, {remote}/main or {remote}/master here"
+        elif default_ref != ref:
+            behind_default = int(git(root, "rev-list", "--count", f"HEAD..{default_ref}") or 0)
     moved = recorded is not None and recorded != current
     if moved:
         # My own push (or, with no remote, my own commit) moves the base too. That is fine when the
@@ -923,19 +1015,15 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
         moved = not (_is_ancestor(root, recorded, current) and _is_ancestor(root, current, "HEAD"))
         if not moved:
             _record_base(root, base, current)
-    # accept-base records that the base's change was read, not that it is in this branch. Until it
-    # is (merge or rebase), the branch is behind, whatever else the check finds.
-    behind = (recorded is not None and bool(recorded_base.get("accepted"))
-              and not _is_ancestor(root, recorded, "HEAD"))
-    # No setup, upstream: commits on the upstream that this branch lacks were pushed from elsewhere.
-    behind_count = 0
-    if upstream is not None and not _is_ancestor(root, current, "HEAD"):
-        behind_count = int(git(root, "rev-list", "--count", f"HEAD..{ref}") or 0)
+    # BEHIND: the base has commits that are not in HEAD. Counted every time, whatever was recorded:
+    # accept-base records that a change was read, not that it is in this branch.
+    behind = int(git(root, "rev-list", "--count", f"HEAD..{ref}") or 0)
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
         "refreshed": fetch and has_origin, "has_origin": has_origin, "set_up": set_up,
-        "upstream": upstream, "behind_upstream": behind_count,
-        "moved": moved, "behind": behind,
+        "upstream": upstream, "moved": moved, "behind": behind,
+        "accepted": bool(recorded is not None and recorded_base.get("accepted")),
+        "default_ref": default_ref, "behind_default": behind_default, "default_unchecked": default_unchecked,
         "overlap": sorted(mine & theirs), "dirty_worktrees": dirty, "unreadable_worktrees": unreadable,
     }
 
@@ -988,27 +1076,31 @@ def _git_lines(st: dict):
     else:
         lines.append(f"Not set up here: compared with {st['ref']} as it is now ({st['current'][:9]}); "
                      "nothing recorded or saved.")
-    if st.get("behind"):
-        lines += [f"BEHIND: this branch does not contain {st['ref']} at {st['recorded'][:9]}: accept-base "
-                  "recorded it as read, but it is not integrated.",
-                  f"  Integrate it (git merge {st['ref']}, or git rebase {st['ref']}), then re-test."]
-    if st.get("behind_upstream"):
-        lines += [f"BEHIND: {st['ref']} has {st['behind_upstream']} commit(s) that are not in this branch "
-                  "(pushed from another copy or by someone else).",
-                  f"  Read them (git log --oneline HEAD..{st['ref']}), integrate them (git pull --rebase, or "
-                  f"git merge {st['ref']}), then re-test before pushing."]
+    for ref, count in ((st["ref"], st.get("behind")), (st.get("default_ref"), st.get("behind_default"))):
+        if count:
+            read = (" accept-base recorded the base as read; that does not put its commits in this branch."
+                    if ref == st["ref"] and st.get("accepted") else "")
+            lines += [f"BEHIND: {ref} has {count} commit(s) that are not in this branch.{read}",
+                      f"  Read them (git log --oneline HEAD..{ref}), integrate them (git merge {ref}, or "
+                      f"git rebase {ref}), then re-test before pushing or merging."]
+    if st.get("default_unchecked"):
+        lines.append(f"NOTE: could not check the default branch ({st['default_unchecked']}). Pass --base "
+                     "<branch> to compare with the branch this will merge into.")
     if st["overlap"]:
         lines.append("OVERLAP: these files changed both here and on the base: "
                      + ", ".join(_esc(f) for f in st["overlap"]))
     lines += [f"NOTE: another copy of this repo has unsaved changes: {p}" for p in st["dirty_worktrees"]]
-    lines += [f"NOTE: could not check another copy of this repo for unsaved changes (git status failed): {p}"
-              for p in st.get("unreadable_worktrees", [])]
-    return lines, bool(st["moved"] or st.get("behind") or st.get("behind_upstream") or st["overlap"])
+    lines += [f"NOTE: could not check another copy of this repo for unsaved changes ({why}): {p}"
+              for p, why in st.get("unreadable_worktrees", [])]
+    return lines, bool(st["moved"] or st.get("behind") or st.get("behind_default") or st["overlap"])
 
 
 def _git_unchecked(st: dict) -> list:
     """The parts of a git check that could not be done: any one means the check is not a pass."""
-    return [f"another copy of this repo ({p}): git status failed" for p in st.get("unreadable_worktrees", [])]
+    parts = [f"{p}: {why}" for p, why in st.get("unreadable_worktrees", [])]
+    if st.get("default_unchecked"):
+        parts.append(f"the default branch ({st['default_unchecked']})")
+    return parts
 
 
 def _cmd_git(root, a):
@@ -1097,8 +1189,10 @@ def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
                 raise SetupError(f"could not check: {cannot}.")
             if code is None:
                 out += f"\n(timed out after {timeout}s)"
+            # Read like `run` reads it: failures in a runner summary, and a summary where 0 tests ran.
             results.append({"name": name, "ref": ref, "commit": commit, "exit": code,
-                            "output": _normalize(out, wt)})
+                            "output": _normalize(out, wt), "failures": reported_failures(out),
+                            "tests": count_tests(out)})
     finally:
         # Remove only the worktrees made here; other worktrees' records are the user's.
         for wt in made:
@@ -1141,8 +1235,21 @@ def _cmd_compare(root, a):
             differs = True
             print("\n".join(difflib.unified_diff(r["output"].splitlines(), new["output"].splitlines(),
                                                  fromfile=r["name"], tofile="new", lineterm="")))
-    if all(r["exit"] != 0 for r in res):  # no version ran the command successfully
-        codes = ", ".join(f"{r['name']} {r['exit']}" for r in res)
+    def reported(r):  # exit 0, but the output says the run did not pass (as `run` reads it)
+        if r["exit"] != 0:
+            return None
+        if r.get("failures"):
+            return f"REPORTS FAILURES: {r['name']} ({_esc(r['failures'][-1])})"
+        return f"0 TESTS RAN: {r['name']}" if r.get("tests") == 0 else None
+
+    said = [reported(r) for r in res]
+    for line in filter(None, said):
+        print(line)
+    if any(said) and not all(said):
+        differs = True
+    if all(r["exit"] != 0 or s for r, s in zip(res, said)):  # no version ran the command successfully
+        codes = ", ".join(f"{r['name']} {r['exit']}" + (" but " + s.split(":")[0].lower() if s else "")
+                          for r, s in zip(res, said))
         sys.stdout.flush()
         raise SetupError(f"could not compare: every version failed (exit {codes}), so none of them was "
                          "tested" + (" (their outputs differ, shown above)" if differs else "")
@@ -1250,15 +1357,55 @@ def count_tests(output: str):
                 m = re.search(rf"\b{what}=(\d+)", status.group(0))
                 ran -= int(m.group(1)) if m else 0
         return max(ran, 0)
+    tap = _tap_count(output)
+    if tap is not None:
+        return tap
     mocha = re.findall(r"^\s*(\d+) (passing|failing)\b", output, re.M)
     if any(kind == "passing" for _, kind in mocha):  # "  3 passing (12ms)", "  1 failing", "  2 pending"
         return sum(int(n) for n, _ in mocha)
-    # go test: one "ok"/"FAIL" line per package. "[no test files]" or "[no tests to run]" ran none.
+    # go test: one "ok"/"FAIL" line per package, only in go's own format (so "ok build-finished" or a TAP
+    # "ok 1 - x" line is not one). "[no test files]" or "[no tests to run]" ran none.
     none = r"\[no test(?: files|s to run)\]"
-    go = [m for m in re.findall(r"^(?:ok|FAIL)\s+\S+(.*)$", output, re.M) if not re.search(none, m)]
+    go = [rest for rest in _GO_PACKAGE.findall(output) if not re.search(none, rest)]
     if go:
+        # go test -v: every test SKIPped (no PASS or FAIL line) means none ran.
+        if re.search(r"^\s*--- SKIP\b", output, re.M) and not re.search(r"^\s*--- (?:PASS|FAIL)\b", output, re.M):
+            return 0
         return len(go)
     return 0 if re.search(rf"^(?:ok|\?)\s+\S+.*{none}", output, re.M) else None
+
+
+# go test's package line: "ok  \texample.com/x\t0.01s", "... (cached)", optional coverage or [no tests to run].
+_GO_PACKAGE = re.compile(
+    r"^(?:ok|FAIL)[ \t]+\S+[ \t]+(?:\d+(?:\.\d+)?s|\(cached\))"
+    r"((?:[ \t]+(?:coverage: (?:[\d.]+% of statements(?: in \S+)?|\[no statements\])|\[no tests to run\]))*)"
+    r"[ \t]*$", re.M)
+
+
+def _tap_count(output: str):
+    """Tests run, from TAP output (node --test --test-reporter=tap, tape, ...). None when it is not TAP.
+
+    TAP is recognised only with a plan ("1..N") or a "TAP version" line. The summary ("# tests", "# pass",
+    "# fail", "# skip(ped)", "# todo") is used when present; otherwise the top-level "ok"/"not ok" lines,
+    never counting one marked "# SKIP" or "# TODO".
+    """
+    if not re.search(r"^\s*(?:TAP version \d+|1\.\.\d+)", output, re.M):
+        return None
+    summary = {}
+    for key, n in re.findall(r"^# (tests|pass|fail|skip|skipped|todo|cancelled) (\d+)\s*$", output, re.M):
+        summary[key] = int(n)
+    if {"tests", "pass", "fail"} & set(summary):
+        ran_or_failed = (summary.get("pass", 0) + summary.get("fail", 0) + summary.get("cancelled", 0)
+                         if {"pass", "fail"} & set(summary) else None)
+        total = summary.get("tests", ran_or_failed or 0)
+        ran = total - summary.get("skip", 0) - summary.get("skipped", 0) - summary.get("todo", 0)
+        if ran_or_failed is not None:  # node: pass excludes skipped; tape: pass may include them
+            ran = min(ran, ran_or_failed)
+        return max(ran, 0)
+    lines = re.findall(r"^(?:not )?ok\b(.*)$", output, re.M)
+    if not lines:
+        return None
+    return sum(1 for rest in lines if not re.search(r"#\s*(?:SKIP|TODO)\b", rest, re.I))
 
 
 def _some(pattern: str, line: str) -> bool:
@@ -1559,24 +1706,36 @@ def _cmd_run(root, a):
 
 # ---------- done ----------
 
+class _GitFailed(Exception):
+    pass
+
+
 LARGE_LINES = 300  # a diff over this many changed lines, or
 LARGE_FILES = 10   # touching over this many files, is "large": the gate then asks for a reviewer
 
 
 def diff_size(root: Path, state: dict):
     """(lines, files) changed since the last passing `done` (or since init), uncommitted and new files
-    included; the ledger and the checker's data are not counted. None when it cannot be measured."""
+    included; the ledger and the checker's data are not counted. None when there is nothing to measure
+    from; "git failed: <git's error line>" when git could not measure it."""
+    def run_git(*args):
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, **TEXT)
+        if r.returncode != 0:
+            raise _GitFailed(_git_error_line([ln for ln in r.stderr.splitlines() if ln.strip()], r.returncode))
+        return r.stdout.strip()
+
     since = state.get("since")
     if not since and not state["base"] and state.get("snapshot") is not None:
         return _snapshot_size(root, state["snapshot"])
     try:
         if not since and state["base"]:
-            since = git(root, "merge-base", "HEAD", _base_ref(root, state["base"]["branch"]))
+            since = run_git("merge-base", "HEAD", _base_ref(root, state["base"]["branch"]))
         if not since:
             return None
-        numstat = git(root, "diff", "--numstat", "--no-renames", "-z", since)
-    except SetupError:
-        return None
+        numstat = run_git("diff", "--numstat", "--no-renames", "-z", since)
+        others = run_git("ls-files", "-z", "--others", "--exclude-standard")
+    except _GitFailed as e:
+        return f"git failed: {e}"
     lines, files = 0, set()
     install = _unchanged_install(root)
     for row in numstat.split("\0"):
@@ -1584,7 +1743,7 @@ def diff_size(root: Path, state: dict):
         if len(parts) == 3 and parts[2] and parts[2] != LEDGER and not _own_data(parts[2]):
             files.add(parts[2])
             lines += sum(int(n) for n in parts[:2] if n.isdigit())
-    for name in git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0"):
+    for name in others.split("\0"):
         if name and name != LEDGER and not _own_data(name) and name not in files and name not in install:
             files.add(name)
             with contextlib.suppress(OSError):
@@ -1626,6 +1785,12 @@ def _test_folder(root: Path, state: dict):
     if not folder.is_dir():
         return folder, None, (f"could not check: the tests' folder {state['test_cwd']!r} (where the "
                               "command was set up) no longer exists")
+    try:  # a folder that exists but cannot be entered: the command cannot start there
+        with os.scandir(folder):
+            pass
+    except OSError as e:
+        why = "permission denied" if isinstance(e, PermissionError) else (e.strerror or type(e).__name__)
+        return folder, None, f"could not check: {_shown(folder)}: {why}"
     return folder, None, None
 
 
@@ -1654,12 +1819,20 @@ def _cmd_done(root, a):
     results = {}  # (command, folder) -> exit code: a Done-when box with the same run is not re-run
     test_cmd = state.get("test_cmd")
     if not test_cmd:
-        print("   none recorded (init --run sets one)")
+        if state.get("no_tests"):
+            print("   none: this project was set up with init --no-tests (UNVERIFIED)")
+        else:  # never a pass: nothing says the work was tested
+            print("   Tests: none recorded: UNVERIFIED. Set up with init --run \"<test command>\" (or init "
+                  f"--no-tests for a project with no tests); a project already set up keeps it in "
+                  f"{STATE_DIR}/{STATE_FILE} as \"test_cmd\" (and \"test_cwd\", its folder from the project root).")
+            unchecked.append("the tests (none recorded)")
     else:
         folder, note, cannot = _test_folder(root, state)
         if cannot:
             print(f"   {cannot}")
-            unchecked.append("the tests could not be run (their folder is gone)")
+            gone = "no longer exists" in cannot
+            unchecked.append("the tests could not be run (their folder " + ("is gone)" if gone else
+                                                                            "cannot be read)"))
         else:
             if note:
                 print(f"   NOTE: {note}")
@@ -1736,7 +1909,9 @@ def _cmd_done(root, a):
     earlier = load_state(root).get("alerts", [])
     size = diff_size(root, state)
     why = [f"a check failed earlier: {x}" for x in earlier] + review
-    if size is None:
+    if isinstance(size, str):
+        why.append(f"diff size unknown ({size})")
+    elif size is None:
         why.append("diff size unknown (no git commit to measure from)")
     elif size[0] > LARGE_LINES or size[1] > LARGE_FILES:
         why.append(f"large diff: {size[0]} lines in {size[1]} files (over {LARGE_LINES} lines or "
@@ -1748,9 +1923,12 @@ def _cmd_done(root, a):
     else:
         print(f"Reviewer: not needed (no check failed; diff {size[0]} lines in {size[1]} files). "
               f"`done` is the gate. Brief, if the user asks for a review: {brief}")
+    no_tests = "UNVERIFIED: this project declares no tests" if not test_cmd and state.get("no_tests") else None
     if not getattr(a, "final", False):
         print("Not the final gate, so the reviewer signal is kept. At the irreversible gate (merge to a shared "
               f"branch, publish, submit, hand-off) run {short('done --final')}.")
+        if no_tests:
+            print(no_tests)
         return 0
     head = git(root, "rev-parse", "HEAD", check=False)
     with _state_lock(root):  # a final pass clears the alerts (reported above); the next gate measures from here
@@ -1761,6 +1939,8 @@ def _cmd_done(root, a):
         elif st.get("snapshot") is not None:
             st["snapshot"] = _snapshot(root)
         _save_state(root, st)
+    if no_tests:
+        print(no_tests)
     return 0
 
 
@@ -1802,7 +1982,7 @@ def _cmd_status(root, a):
         print("Base: " + "\n  ".join(lines))
         if moved:
             problem = True
-            _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "OVERLAP"))])
+            _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))])
     if state.get("alerts"):
         print("Checks that failed since the last passing done: " + "; ".join(state["alerts"]))
     print(where())
@@ -1883,6 +2063,9 @@ def build_parser():
                    help="written under ## Mode (default: default)")
     s.add_argument("--shared", action="store_true",
                    help="let git see LEDGER.md and the state (default: kept local, via .git/info/exclude)")
+    s.add_argument("--no-tests", action="store_true",
+                   help="this project has no tests: `done` passes without a test command and says UNVERIFIED "
+                        "(without --run or this flag, `done` cannot pass: the tests were not checked)")
     s.set_defaults(fn=_cmd_init)
     s = sub.add_parser("lock", help="record fingerprints of files that must not change silently")
     s.add_argument("paths", nargs="+", help="files or folders, from the current folder. A folder also records "

@@ -347,3 +347,52 @@ def test_references_say_an_unreadable_test_count_is_could_not_check():
         text = " ".join(_read(f).split())
         assert "gave no readable count" not in text, f  # v0.4.1: no readable count is exit 2, not exit 1
         assert "even at exit 0" in text, f  # a failed test in the output fails even when the command exits 0
+
+
+# ---------- v0.4.1 round 4: capture needs the plugin install; one repo name ----------
+
+CAPTURE_FILES = ["SKILL.md", "AGENTS.md", "references/on-demand.md", "references/when-to-check.md"]
+
+
+def _sentences(text: str) -> list:
+    return re.split(r"(?<=[.!?])\s+", " ".join(text.split()))
+
+
+@pytest.mark.parametrize("f", CAPTURE_FILES + ["docs/INSTALL.md"])
+def test_in_claude_code_capture_is_said_to_need_the_plugin(f):
+    # A skill-only install in Claude Code (npx skills add, or a .claude/skills copy) runs no hooks.
+    text = INSTALL.read_text(encoding="utf-8") if f == "docs/INSTALL.md" else _read(f)
+    for s in _sentences(text):
+        if re.search(r"\bin Claude Code\b", s, re.IGNORECASE):
+            assert "plugin" in s.lower(), (f, s)
+
+
+@pytest.mark.parametrize("f", ["SKILL.md", "references/on-demand.md", "references/when-to-check.md"])
+def test_skill_only_install_is_named_with_codex_and_cursor(f):
+    flat = " ".join(_read(f).split())
+    assert "skill-only install" in flat, f
+    assert 'check rules add "' in flat or "check rules add`" in flat, f
+
+
+def _says_session_start_rules(text: str) -> bool:
+    return any(re.search(r"session start", s, re.IGNORECASE) and "check rules" in s for s in _sentences(text))
+
+
+def test_when_to_read_the_rules_is_the_same_everywhere():
+    assert _says_session_start_rules(" ".join(_read("SKILL.md").split("\n---\n", 1)[1].split())), "SKILL.md"
+    assert _says_session_start_rules(_read("AGENTS.md")), "AGENTS.md"
+    assert _says_session_start_rules(_description(ROOT / ".codex-plugin/plugin.json")), "codex manifest"
+    for h, body in _install_sections().items():
+        if any(w in h for w in ("Codex", "Plain copy", "npx skills")):
+            assert _says_session_start_rules(body), h
+
+
+def test_install_uses_one_repo_name():
+    text = INSTALL.read_text(encoding="utf-8")
+    owners = set(re.findall(r"\bJLFinance25/([\w.-]+)", text))
+    assert owners == {"anti-sabotage"}, owners
+    assert "`claude plugin marketplace add JLFinance25/anti-sabotage`" in text  # the shell form too
+    for url in re.findall(r"github\.com/[\w./-]+", text):
+        assert url.rstrip(".") == "github.com/JLFinance25/anti-sabotage", url
+    rename = [ln for ln in text.splitlines() if "renamed" in ln]
+    assert len(rename) == 1 and "anti-sabotage" in rename[0], rename

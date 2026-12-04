@@ -1,9 +1,11 @@
 # On-demand checks
 
 Read this only before a merge, a push to a shared branch, a submit or a publish, or when the user asks for these
-checks. Small jobs run no setup. The always-on core is in SKILL.md. Standing rules: in Claude Code the plugin's
-hooks save the user's messages to `.anti-sabotage/requests.md` and show recent rule-like sentences at session start
-(capped); in Codex or Cursor nothing is captured automatically, so record rules with `check rules add`.
+checks. Small jobs run no setup. The always-on core is in SKILL.md. Standing rules: in Claude Code with the plugin
+installed (hooks), the hooks save the user's messages to `.anti-sabotage/requests.md` and show recent rule-like
+sentences at session start (capped); otherwise (Codex, Cursor, or a skill-only install) nothing is captured
+automatically: the agent runs `check rules` at session start itself and records each new rule with
+`check rules add "<the user's words>"`.
 
 Long or shared work can lose results quietly, for example: a user's limit broken; the goal, metric or tests
 drifting; two sessions racing on one branch; a fix breaking something else; retries or extra agents burning the
@@ -31,7 +33,7 @@ setup error; never a pass.
 |---|---|
 | `init --base main --goal "<goal>" --constraint "<user's words>" --done-when "<cmd>" --lock <paths> --run "<test cmd>" --mode sprint` | One call: writes and locks LEDGER.md, locks the paths, runs the tests once, prints a short command list. `--constraint`, `--done-when` repeat. Ledger stays local unless `--shared`. |
 | `constraint "<words>"` | Appends a user limit. |
-| `rules`, `rules add "<words>"`, `rules drop <n> --user-said "<words>"` | The user's standing rules (in Claude Code, from the hooks' message log) plus hand-added ones; add or drop one by hand. |
+| `rules`, `rules add "<words>"`, `rules drop <n> --user-said "<words>"` | The user's standing rules (in Claude Code with the plugin installed, from the hooks' message log) plus hand-added ones; add or drop one by hand. |
 | `status` | Session start: Mode, Goal, Constraints, Open, Dead ends, Handoff, drift, base. |
 | `run [--label NAME] -- <command...>` | Works with no setup. Exit 1 if it failed, its output reports a failed test (even at exit 0), it printed nothing, ran 0 tests, or fewer than the label's highest count (an intended cut: `--accept-count N`). Exit 2 if no test count can be read: could not check. Logs one claim line per label. |
 | `git [--no-fetch]` | Works with no setup. Fetches; reports MOVED (someone else changed the base) or OVERLAP. |
@@ -101,6 +103,7 @@ step, open items), then continue in a fresh session that starts with `check stat
 
 ## What this does not do
 
-It does not block actions, prove work correct, or check logic and wording. In Claude Code its hooks only save
-messages and show rule-like sentences; in Codex or Cursor there are no hooks. It never
+It does not block actions, prove work correct, or check logic and wording. In Claude Code with the plugin
+installed, its hooks only save messages and show rule-like sentences; in Codex, Cursor or a skill-only install
+there are no hooks. It never
 overrides the user's own rules or safety limits.

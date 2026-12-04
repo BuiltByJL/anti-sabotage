@@ -43,6 +43,35 @@ mistakes; that needs the counted test.
   nothing; `git` compares the branch with its upstream (or `--base`) as it is now, and says if the upstream has
   commits this branch lacks. No upstream and no `--base` is "could not check". `run --accept-count` needs setup.
 
+### Base, test counts and "could not check" (checker, fourth review round)
+- One BEHIND rule in `git`, `done` and `status`, with or without setup: after the fetch, if the base (`--base`,
+  else the recorded base, else the upstream) has commits that are not in HEAD, the result is BEHIND (exit 1) with
+  the count. This used to be skipped for `git --base main` (with no setup, or set up with no base), for
+  `--base origin/main`, and for a branch already behind when `init --base` recorded the base. `accept-base` clears
+  MOVED only, never BEHIND. Set up with no recorded base, `git` now uses the upstream.
+- With no setup and no `--base`, `git` also checks the remote's default branch (`origin/HEAD`, else `origin/main`
+  or `origin/master`) and reports BEHIND for it. When none of them exists, a NOTE says "could not check the
+  default branch" and the result is exit 2, not "No race found".
+- `git` fetches with `--prune`. An upstream branch deleted on the remote is "could not check: upstream branch
+  <name> no longer exists" (exit 2), not a comparison with the stale copy. Outside a git repository the message
+  says "not a git repository" (exit 2).
+- Test counts: a go package line counts only in go's own format (`ok <package> <time>s` or `(cached)`, optional
+  coverage), so `ok build-finished` or a TAP `ok 1 - x` line is not one. TAP output (plan `1..N` or
+  `TAP version`) is read from its `# tests` / `# pass` / `# fail` / `# skip` / `# todo` summary, or else from its
+  `ok` lines; a `# SKIP` or `# TODO` test never counts as run. `go test -v` where every test was skipped counts 0.
+- `done` with no test command recorded no longer passes: it says "Tests: none recorded: UNVERIFIED" and exits 2.
+  New `init --no-tests` declares a project with no tests; `done` can then pass, and its last line is
+  "UNVERIFIED: this project declares no tests". A Done-when command whose output has a runner summary keeps the
+  count rules (0 tests run or a reported failure leaves its box unticked; tests added).
+- Another worktree in a folder that cannot be read is "could not check: <path>: permission denied" (exit 2). It
+  used to be skipped as gone, because git marks such a folder prunable too. A missing folder is skipped only when
+  git marks it prunable. A test folder that cannot be entered is "could not check" in `done`, not a traceback.
+- `compare` reads runner summaries the way `run` does: a version that exits 0 but reports failures, or ran 0
+  tests, is named; when every version failed that way, the result is "could not compare: every version failed"
+  (exit 2).
+- `done`: when git fails while sizing the diff (a damaged index, say), the reviewer reason names git's error
+  ("git failed: <git's error line>") instead of "no git commit to measure from".
+
 ### Prompt-log privacy (Claude Code hooks)
 - `.anti-sabotage/requests.md` is added to `.git/info/exclude` before anything is written; if that fails, or the
   file is tracked by git, a symbolic link or outside the project, the message is not saved and a warning is shown.

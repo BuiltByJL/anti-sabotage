@@ -12,10 +12,11 @@
                                        then the sentences of past messages that state a standing rule, dated,
                                        newest last. The whole block stays within about 400 tokens. {check} in
                                        the core becomes the command that runs anti_sabotage.py. One line is
-                                       printed for each thing that could not be done: core.md missing or
-                                       unreadable, the checker missing, hook input that could not be read (the
-                                       rules shown are then those of the fallback folder, named), saved rules
-                                       that could not be read. The rule picker reads English only; a rule in
+                                       printed for each thing that could not be done: core.md missing,
+                                       unreadable or empty, the checker missing, hook input that could not be
+                                       read or had no usable cwd (the rules shown are then those of the
+                                       fallback folder, named), a cwd folder not found, saved rules that could
+                                       not be read. The rule picker reads English only; a rule in
                                        another language is kept with the checker's `rules add`.
 
 Hook contract (https://code.claude.com/docs/en/hooks, checked 2026-12-03): the hook gets one JSON object on
@@ -24,7 +25,9 @@ stdin (common fields session_id, cwd, hook_event_name; UserPromptSubmit adds `pr
 by Claude Code at 10,000 characters). Exit 2 from UserPromptSubmit would block the prompt, and any other failure
 is non-blocking, so this script always exits 0: a broken hook never blocks the session. Problems are reported,
 never hidden: a systemMessage (plus a stderr line) from capture, a short stdout line from session-start.
-The project folder is $CLAUDE_PROJECT_DIR (set by Claude Code), else the input's cwd.
+The project folder is $CLAUDE_PROJECT_DIR (set by Claude Code), else the input's cwd. Every git command runs
+with GIT_DIR, GIT_WORK_TREE and the other repository variables removed (_GIT_ENV), so only that folder decides
+which repository and exclude file are used. A refused write leaves no new .anti-sabotage folder behind.
 
 Log format: each entry starts "## <UTC time> UTC #<n>" (n counts entries from 1; logs from v0.4.0 have no
 #<n>). The number lets session start read only the end of the log and still order the hand changes in
@@ -89,11 +92,23 @@ def est_tokens(text: str) -> int:
     return math.ceil(ascii_n / 3.5) + (len(text) - ascii_n)
 
 
+# Git variables that would point git at another repository, work tree, index or object store, or stop it from
+# finding the repository above cwd. The hook works on the payload's folder only, so they are removed.
+_GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES")
+
+
+def _git_env() -> dict:
+    """os.environ without _GIT_ENV (names compared in upper case: Windows names ignore case)."""
+    return {k: v for k, v in os.environ.items() if k.upper() not in _GIT_ENV}
+
+
 def _git_run(cwd: Path, *args):
-    """(returncode, stdout, stderr); None if git cannot be run at all."""
+    """(returncode, stdout, stderr); None if git cannot be run at all. Runs with _GIT_ENV removed, so only
+    the folder `cwd` decides which repository git uses."""
     try:
         r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=5)
+                           errors="replace", timeout=5, env=_git_env())
     except FileNotFoundError:
         return None
     except (OSError, subprocess.SubprocessError) as e:
@@ -106,13 +121,34 @@ def _git_out(cwd: Path, *args) -> str:
     return r[1].strip() if r and r[0] == 0 else ""
 
 
-def project_dir(payload: dict) -> Path:
+NO_CWD = "hook input had no usable cwd"
+
+
+def _is_dir(path: str) -> bool:
+    try:
+        return Path(path).is_dir()
+    except (OSError, ValueError):  # e.g. a NUL character in the path
+        return False
+
+
+def _project(payload: dict):
+    """(project folder, problem). problem is "" when the folder came from $CLAUDE_PROJECT_DIR or the input's
+    cwd; NO_CWD when the input has no cwd string (the folder is then the process's own); "folder not found:
+    <cwd>" when the cwd does not exist."""
     env = os.environ.get("CLAUDE_PROJECT_DIR")
-    if env and Path(env).is_dir():
-        return Path(env)
-    cwd = Path(payload.get("cwd") or os.getcwd())
-    top = _git_out(cwd, "rev-parse", "--show-toplevel")
-    return Path(top) if top else cwd
+    if env and _is_dir(env):
+        return Path(env), ""
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd.strip():
+        return Path(os.getcwd()), NO_CWD
+    if not _is_dir(cwd):
+        return Path(cwd), f"folder not found: {cwd}"
+    top = _git_out(Path(cwd), "rev-parse", "--show-toplevel")
+    return (Path(top) if top else Path(cwd)), ""
+
+
+def project_dir(payload: dict) -> Path:
+    return _project(payload)[0]
 
 
 def _inside_a_git_folder(root: Path) -> bool:
@@ -148,7 +184,28 @@ def _state_folder(root: Path, create: bool) -> Path:
         raise Unsafe(f"{STATE_DIR} is not a folder")
     if folder.resolve().parent != root:
         raise Unsafe(f"{STATE_DIR} resolves outside the project")
+    if create and os.name == "posix" and stat.S_IMODE(os.lstat(folder).st_mode) & 0o077:
+        try:
+            os.chmod(folder, 0o700)  # a folder made by an older version, or by hand: make it private
+        except OSError as e:
+            raise Unsafe(f"{STATE_DIR} is open to other users and could not be made private "
+                         f"({e.strerror or e}); run: chmod 700 {STATE_DIR}") from None
     return folder
+
+
+@contextlib.contextmanager
+def _write_folder(root: Path):
+    """The state folder for a write (made if missing, made private). If the write is refused or fails, a
+    folder made here is removed again when it is still empty: a refusal leaves nothing behind."""
+    existed = os.path.lexists(Path(root).resolve() / STATE_DIR)
+    folder = _state_folder(root, create=True)
+    try:
+        yield folder
+    except BaseException:
+        if not existed:
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # only an empty folder; another session's files stay
+        raise
 
 
 def _state_file(folder: Path, name: str) -> Path:
@@ -272,8 +329,7 @@ def add_to_git_exclude(root: Path, wanted, comment: str) -> bool:
         if _inside_a_git_folder(root):  # a .git is here, but git could not name its exclude file
             raise Unsafe(_unconfirmed(r, "the exclude file"))
         return False
-    folder = _state_folder(root, create=True)
-    with _lock(folder):
+    with _write_folder(root) as folder, _lock(folder):
         _append_missing(Path(root, r[1].strip()), wanted, comment)
     return True
 
@@ -315,8 +371,7 @@ def _ensure_git_ignores(root: Path, name: str) -> None:
 
 def keep_out_of_git(root: Path) -> None:
     """Add the state files to .git/info/exclude and confirm git ignores them (raises Unsafe if not)."""
-    folder = _state_folder(root, create=True)
-    with _lock(folder):
+    with _write_folder(root) as folder, _lock(folder):
         for name in (REQUESTS, RULES):
             _ensure_git_ignores(Path(root).resolve(), name)
 
@@ -431,8 +486,7 @@ def capture(root: Path, message: str) -> None:
     # A line in the message that looks like an entry header would split it; indent it.
     message = "\n".join(" " + ln if _HEADER_LIKE.match(ln) else ln for ln in message.split("\n"))
     root = Path(root).resolve()
-    folder = _state_folder(root, create=True)
-    with _lock(folder):
+    with _write_folder(root) as folder, _lock(folder):
         path = _state_file(folder, REQUESTS)
         _ensure_git_ignores(root, REQUESTS)  # exclusion first: no write if git would see the file
         number = _last_number(root) + 1
@@ -1082,8 +1136,7 @@ def drop_rule(root: Path, text: str, user_said: str) -> None:
 
 def _append_rules_line(root: Path, make_line) -> None:
     root = Path(root).resolve()
-    folder = _state_folder(root, create=True)
-    with _lock(folder):
+    with _write_folder(root) as folder, _lock(folder):
         path = _state_file(folder, RULES)
         _ensure_git_ignores(root, RULES)
         line = make_line(_last_number(root))
@@ -1159,6 +1212,8 @@ def _core_text():
         text = CORE.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return "", [f"anti-sabotage: core text missing ({CORE})"]
+    if not text:
+        return "", [f"anti-sabotage: core text empty ({CORE})"]
     notes = []
     if "{check}" in text:
         text = text.replace("{check}", checker_command())
@@ -1169,11 +1224,15 @@ def _core_text():
     return text, notes
 
 
-def session_text(root: Path, input_problem: str = "") -> str:
-    """What session start prints: the core, a line for each problem, then the standing rules (capped)."""
+def session_text(root: Path, input_problem: str = "", folder_problem: str = "") -> str:
+    """What session start prints: the core, a line for each problem, then the standing rules (capped).
+    folder_problem: from _project (no usable cwd, or the folder not found)."""
     core, notes = _core_text()
     if input_problem:
         notes.append(f"anti-sabotage: hook input could not be read ({input_problem}); rules shown for {root}")
+    elif folder_problem:
+        shown = f"; rules shown for {root}" if _is_dir(str(root)) else ""
+        notes.append(f"anti-sabotage: {folder_problem}{shown}")
     parts = ([core] if core else []) + notes
     try:
         rules, truncated = recent_standing_rules(root)
@@ -1222,12 +1281,12 @@ def _main(argv: list):
         payload, problem = {}, f"the hook input is over {MAX_INPUT_BYTES // (1024 * 1024)} MB"
     except ValueError as e:
         payload, problem = {}, f"the hook input is {e}"
-    root = project_dir(payload)
+    root, where = _project(payload)
     if mode == "session-start":
-        return session_text(root, problem.replace("the hook input is ", "", 1)), ""
+        return session_text(root, problem.replace("the hook input is ", "", 1), where), ""
     note = "; if it gave a standing rule, record it with: rules add"
-    if problem:
-        return "", f"anti-sabotage: message not saved: {problem}{note}\n"
+    if problem or where:
+        return "", f"anti-sabotage: message not saved: {problem or where}{note}\n"
     prompt = payload.get("prompt")
     if not isinstance(prompt, str):
         return "", "anti-sabotage: message not saved: the hook input has no prompt\n"

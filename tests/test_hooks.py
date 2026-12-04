@@ -18,7 +18,8 @@ HOOKS_JSON = ROOT / "hooks" / "hooks.json"
 def _hook_without_core(tmp_path_factory):
     """v0.4.1: session start prints the skill's core.md first. These tests check the rules block, so they run a
     copy of the hook with an empty core.md next to it (the core itself is tested in test_v041_hook.py; a missing
-    core.md is said in one line since v0.4.1 round 3, tested in test_v041_round3_hook.py)."""
+    core.md is said in one line since v0.4.1 round 3, tested in test_v041_round3_hook.py; an empty one since
+    round 4, tested in test_v041_round4_hook.py, and hook() drops that one line here)."""
     global HOOK
     import shutil
     real = HOOK
@@ -33,8 +34,12 @@ def _hook_without_core(tmp_path_factory):
 def hook(mode, project, payload, env_extra=None, raw=None):
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), **(env_extra or {})}
     data = raw if raw is not None else json.dumps(payload)
-    return subprocess.run([sys.executable, str(HOOK), mode], input=data, capture_output=True,
-                          text=True, encoding="utf-8", env=env, cwd=project)
+    r = subprocess.run([sys.executable, str(HOOK), mode], input=data, capture_output=True,
+                       text=True, encoding="utf-8", env=env, cwd=project)
+    empty_core = f"anti-sabotage: core text empty ({HOOK.resolve().parents[1] / 'core.md'})\n"
+    if mode == "session-start" and r.stdout.startswith(empty_core):
+        r.stdout = r.stdout[len(empty_core):]
+    return r
 
 
 def say(project, text, session="s1"):

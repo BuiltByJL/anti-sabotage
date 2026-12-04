@@ -22,7 +22,7 @@ Parser handles empty files.
 @pytest.fixture
 def ready(repo):
     (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
-    sl.init(repo, base=None)
+    sl.init(repo, base=None, no_tests=True)  # v0.4.1: with no test command and no --no-tests, done cannot pass
     return repo
 
 
@@ -79,7 +79,7 @@ def test_unreachable_remote_is_could_not_check(tmp_path, repo_with_origin):
 def test_r10_done_takes_no_fetch(tmp_path, repo_with_origin):
     repo, origin = repo_with_origin
     (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
-    sl.init(repo, base="main")
+    sl.init(repo, base="main", no_tests=True)
     sl.lock(repo, ["goal.md"])
     origin.rename(tmp_path / "gone.git")
     r = run_script("done", "--no-fetch", cwd=repo)
