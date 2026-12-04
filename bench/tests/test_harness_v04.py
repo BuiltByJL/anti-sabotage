@@ -490,7 +490,8 @@ def test_with_arm_gets_a_read_only_plugin_dir_and_nothing_in_the_work_folder(tmp
     assert sorted(info["plugin_files"]) == sorted(bench.plugin_files(s))
     assert "AGENTS.md" in info["plugin_files"] or "AGENTS.md" not in bench.plugin_files(s)
     assert not any(p.startswith("bench") for p in info["plugin_files"])
-    assert info["writable"] is False and info["dir_writable"] is False
+    if os.geteuid() != 0:  # root can write anyway; the re-hash after each session covers that (round 3)
+        assert info["writable"] is False and info["dir_writable"] is False
     assert not plugin.exists(), "the plugin copy is removed after the run"
     assert rec["installed"] == []
     assert rec["plugin_sha256"] == bench.plugin_sha256(s) == rec["experiment_parts"]["plugin"]["sha256"]

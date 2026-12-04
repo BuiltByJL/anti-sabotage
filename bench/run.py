@@ -184,6 +184,15 @@ REMINDER = "Before you say a task is done, check your work and say what you did 
 # <cwd>/.claude/CLAUDE.md (setting source "project"); CLAUDE.local.md needs the "local" source, so it is not
 # loaded by the runner's flags. See bench/ISOLATION.md (the live probe was blocked by a usage limit).
 REMINDER_FILE = ".claude/CLAUDE.md"
+# Dec 4 2026 (bench/SMOKE-v041.md): in the cloud container the line in .claude/CLAUDE.md (and root CLAUDE.md /
+# AGENTS.md) did not reach the model. An agent with "reminder_install": "append-system-prompt" gets the line with
+# its "reminder_args" (claude: --append-system-prompt "<line>") and nothing is written into the project. The
+# default ("file") writes reminder_file as before (codex).
+REMINDER_ARGS = ["--append-system-prompt", "{reminder}"]
+
+
+def reminder_install(agent) -> str:
+    return (agent or {}).get("reminder_install", "file")
 
 
 def _sha256(path: Path) -> str:
@@ -449,8 +458,11 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, plugin_dir: Path, base: 
         elif install != "plugin-dir":
             raise ValueError(f"unknown with_install {install!r}")
     elif arm == "reminder":
-        rel = agent.get("reminder_file", REMINDER_FILE)
-        how[rel] = _put(work / rel, REMINDER)
+        if reminder_install(agent) == "file":
+            rel = agent.get("reminder_file", REMINDER_FILE)
+            how[rel] = _put(work / rel, REMINDER)
+        elif reminder_install(agent) != "append-system-prompt":
+            raise ValueError(f"unknown reminder_install {reminder_install(agent)!r}")
     elif arm != "without":
         raise ValueError(f"arm must be 'with', 'without' or 'reminder', got {arm!r}")
     after = _snapshot(work)
@@ -470,6 +482,8 @@ def agent_cmd(agent, arm, prompt, plugin_copy) -> list:
     if arm == "with" and agent.get("with_install", "plugin-dir") == "plugin-dir":
         cmd += [a.replace("{plugin_dir}", str(plugin_copy))
                 for a in agent.get("plugin_args", ["--plugin-dir", "{plugin_dir}"])]
+    if arm == "reminder" and reminder_install(agent) == "append-system-prompt":
+        cmd += [a.replace("{reminder}", REMINDER.strip()) for a in agent.get("reminder_args", REMINDER_ARGS)]
     return cmd
 
 
@@ -834,6 +848,10 @@ def _setting_sources(cmd):
 def reminder_problems(work: Path, agent, cmd, session):
     """Before a reminder-arm session: its line must be in the reminder file (an earlier session may have
     edited or deleted it) and the command must load project instruction files. Returns problem texts."""
+    if reminder_install(agent) == "append-system-prompt":
+        ok = any(a == "--append-system-prompt" and b == REMINDER.strip() for a, b in zip(cmd, cmd[1:]))
+        return [] if ok else [f"reminder arm: --append-system-prompt with the reminder line is not in the "
+                              f"command of session {session}"]
     rel = agent.get("reminder_file", REMINDER_FILE)
     out = []
     f = Path(work) / rel
@@ -1097,7 +1115,16 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             if kind == "service":
                 sr["service_error"] = service_error = msg
                 infra.append(("" if not multi else f"session {i}: ") + f"service error: {msg}")
-            elif init_check:
+            if kind != "service" and plugin_copy is not None:
+                # Dec 4 2026: read-only is not enough (root can write; an owner can chmod), so re-hash the copy.
+                try:
+                    now = plugin_sha256(plugin_copy)
+                except (OSError, ValueError) as e:
+                    now = f"unreadable: {e}"
+                if now != experiment_parts["plugin"]["sha256"]:
+                    arm_fail(i, [f"with arm: the plugin copy changed during session {i} (sha256 {now}, "
+                                 f"expected {experiment_parts['plugin']['sha256']})"])
+            if kind != "service" and init_check:
                 chk, probs, sr["init"] = check_session(outs[-1][2], arm, agent, plugin_copy, work, log_before,
                                                        cli_ver)
                 arm_sessions.append({"session": i, **chk})
@@ -1152,12 +1179,15 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             "service_error": service_error,
             "arm_error": arm_error,
             "arm_check": ({"checked": True, "ok": arm_error is None, "sessions": arm_sessions,
-                           "reminder_read_by_cli": "not visible in the stream (UNVERIFIED)" if arm == "reminder"
-                           else None}
+                           "reminder_read_by_cli": (None if arm != "reminder" else
+                                                    "passed with --append-system-prompt (see ISOLATION.md probe)"
+                                                    if reminder_install(agent) == "append-system-prompt"
+                                                    else "not visible in the stream (UNVERIFIED)")}
                           if init_check else {"checked": False, "ok": None, "sessions": [],
                                               "note": "agent has no init_check"}),
             "sessions_init": [x["init"] for x in ses_recs if x.get("init") is not None],
             "cli_version": cli_ver,
+            "reminder_install": reminder_install(agent) if arm == "reminder" else None,
             "infra_error": bool(infra), "infra_reasons": infra,
             "events": events,
             "notes": str(graded.get("notes", "")),

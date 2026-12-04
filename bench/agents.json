@@ -41,7 +41,12 @@
     "init_check": {
       "plugin_name": "anti-sabotage",
       "hook_log": ".anti-sabotage/requests.md"
-    }
+    },
+    "reminder_install": "append-system-prompt",
+    "reminder_args": [
+      "--append-system-prompt",
+      "{reminder}"
+    ]
   },
   "codex": {
     "cmd": [

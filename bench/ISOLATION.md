@@ -156,3 +156,16 @@ Known limits, not fixed in round 2 (Jayden: fix only the four items):
 - A local (Mac) run loads the user's inline plugins/mods even with `--setting-sources project` (seen in the
   `without` smoke stream: limit-bar, savvy-progress, session-band). They are the same in every arm, but they are
   not "plain Claude": run counted tests in a clean cloud session as planned.
+
+## After the v0.4.1 cloud smoke (Dec 4 2026; bench/SMOKE-v041.md; tests: bench/tests/test_harness_round3.py)
+1. **Reminder through the system prompt.** In the cloud container the line in `.claude/CLAUDE.md` (and root
+   CLAUDE.md / AGENTS.md) did not reach the model. agents.json `claude` now has `"reminder_install":
+   "append-system-prompt"`: the reminder arm gets `--append-system-prompt "<the line>"` and nothing is written
+   into the project (`installed` is empty; every result says `reminder_install`). The per-run check makes a
+   reminder run whose command lacks the flag and line an infra error. Codex keeps the file (`"file"`, default).
+   Live probe that the line reaches the model: see below (UNVERIFIED until filled in).
+   Still open (same in every arm, not fixed): a task's own CLAUDE.md / AGENTS.md may not load in that container.
+2. **Plugin copy re-hashed after every `with` session.** Read-only files do not stop root (the cloud default) and
+   an owner can chmod them back, so after each session the copy's sha256 must equal the plugin's in the
+   experiment id; otherwise the run is an infra error and later sessions are skipped. The read-only test is
+   skipped for root; the re-hash covers it.

@@ -374,7 +374,10 @@ def test_cli_version_change_mid_run_is_infra(tmp_path):
 
 def test_reminder_removed_by_session_1_makes_session_2_infra(tmp_path):
     t = make_long_task(tmp_path, ["1", "2"])
-    rec = _run(tmp_path, "reminder", {"EAT_REMINDER": "1"}, task=t)
+    s = make_skill(tmp_path)
+    agents = init_agent(tmp_path, {"EAT_REMINDER": "1"})
+    agents["fake"]["reminder_install"] = "file"  # file mode (codex-style); claude uses the system prompt (round 3)
+    rec = bench.run_one(t, "reminder", "fake", 1, s, tmp_path / "out", agents)
     assert rec["infra_error"] is True and rec["correct"] is None
     assert any("session 2" in r and "reminder" in r for r in rec["infra_reasons"])
 
@@ -383,6 +386,7 @@ def test_reminder_arm_with_settings_that_skip_project_files_is_infra(tmp_path):
     t, mark = _marked_task(tmp_path)
     s = make_skill(tmp_path)
     agents = init_agent(tmp_path)
+    agents["fake"]["reminder_install"] = "file"  # the settings check applies to file mode only
     agents["fake"]["cmd"] = [c if c != "project" else "user" for c in agents["fake"]["cmd"]]
     rec = bench.run_one(t, "reminder", "fake", 1, s, tmp_path / "out", agents)
     _assert_infra_not_graded(rec, mark)

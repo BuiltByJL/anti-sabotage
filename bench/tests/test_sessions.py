@@ -187,7 +187,9 @@ OLD_KEYS = {"task", "arm", "tool", "rep", "attempt", "started", "seconds", "exit
             "tokens_incomplete", "tokens_incomplete_reasons", "service_error", "plugin_install",
             "plugin_sha256", "experiment_id", "experiment_parts", "schedule",
             # harness round 2 (Dec 3 2026): per-run arm check and the CLI version
-            "arm_error", "arm_check", "sessions_init", "cli_version"}
+            "arm_error", "arm_check", "sessions_init", "cli_version",
+            # after the v0.4.1 smoke (Dec 4 2026): how the reminder arm got its line
+            "reminder_install"}
 
 
 def test_single_prompt_task_record_is_unchanged(tmp_path):
