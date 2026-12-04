@@ -14,6 +14,7 @@
       "--output-format",
       "stream-json",
       "--verbose",
+      "--no-session-persistence",
       "--dangerously-skip-permissions"
     ],
     "with_install": "plugin-dir",
@@ -32,7 +33,15 @@
     "message_id_path": [
       "message",
       "id"
-    ]
+    ],
+    "version_cmd": [
+      "claude",
+      "--version"
+    ],
+    "init_check": {
+      "plugin_name": "anti-sabotage",
+      "hook_log": ".anti-sabotage/requests.md"
+    }
   },
   "codex": {
     "cmd": [

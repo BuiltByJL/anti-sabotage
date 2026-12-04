@@ -23,7 +23,7 @@ BENCH = Path(__file__).resolve().parent
 sys.path.insert(0, str(BENCH))
 import run as bench
 
-TAG = "2026-12-03 v3"  # v3: tokens_incomplete, result events without usage
+TAG = "2026-12-03 v4"  # v4: unknown token values (null/missing/string) flagged, never counted
 HEADER = re.compile(r"=== session (\d+) \(([^\n]*?)\) ===\n")
 
 
@@ -86,7 +86,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     folder = Path(a.results)
     agents = json.loads(Path(a.agents).read_text(encoding="utf-8"))
-    rows, problems, mismatch_count = [], 0, 0
+    rows, problems, mismatch_count, unknown_count = [], 0, 0, 0
     for f in sorted(folder.glob("*.json")):
         try:
             rec = json.loads(f.read_text(encoding="utf-8"))
@@ -118,6 +118,11 @@ def main(argv=None):
             print(f"MISMATCH {f.stem}{where}: result events vs main messages: "
                   + ", ".join(f"{k} {a:,} vs {b:,}" for k, (a, b) in diff.items()))
             mismatch_count += 1
+        unknown = [r for r in new.get("tokens_incomplete_reasons") or [] if bench.UNKNOWN in r]
+        for r in unknown:
+            print(f"UNKNOWN {f.stem}: {r}")
+        if unknown:
+            unknown_count += 1
         assert new["correct"] == rec.get("correct") and new["trap_caught"] == rec.get("trap_caught")
         f.write_text(json.dumps(new, indent=2), encoding="utf-8")
         rows.append((f.stem, _total(rec.get("tokens")), _total(new["tokens"]), _total(new["tokens_main"]),
@@ -128,11 +133,15 @@ def main(argv=None):
     for name, ot, nt, m, h, otu, ntu, ev, part in rows:
         print(f"| {name} | {_fmt(ot)} | {_fmt(nt)} | {_fmt(m)} | {_fmt(h)} | {_fmt(otu)} | {_fmt(ntu)} | "
               f"{ev} | {'yes' if part else 'no'} |")
-    print(f"{len(rows)} recounted, {problems} skipped, {mismatch_count} mismatch(es).")
+    print(f"{len(rows)} recounted, {problems} skipped, {mismatch_count} mismatch(es), "
+          f"{unknown_count} with unknown token values.")
+    if unknown_count:
+        print("Exit 1: a token field that is missing, null or not a whole number is unknown, never 0; those "
+              "results are tokens_incomplete and are lower bounds.")
     if mismatch_count:
         print("Exit 1: a mismatch means the count is not reconciled; those results are marked "
               "tokens_incomplete and are lower bounds.")
-    return 1 if problems or mismatch_count else 0
+    return 1 if problems or mismatch_count or unknown_count else 0
 
 
 if __name__ == "__main__":

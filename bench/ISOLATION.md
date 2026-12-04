@@ -114,3 +114,45 @@ note; `bench/tasks` falls back because TASKS-LOCK.sha256 does not list 61 of its
 agent's command and model. run.py and schedule.py refuse an `--out` folder holding results with another (or no)
 experiment id; summarize.py and graphs.py refuse to combine different ids and report duplicate runs and missing
 task/arm/rep cells. One tool per `--out` folder.
+
+## Harness round 2 (Dec 3 2026, skeptic findings; tests: `bench/tests/test_harness_round2.py`)
+1. **Each run checks that its arm got what it should** (agents.json `init_check`, claude only). The stream's first
+   `system`/`init` event (seen in a real 2.1.332 stream: it lists `plugins` with name and path, `skills` and
+   `claude_code_version`) is saved per session in `sessions_init`. `with`: plugin `anti-sabotage` must be listed
+   with the path of this run's read-only copy, no other copy of it may be loaded, and `.anti-sabotage/requests.md`
+   must grow during every session (the UserPromptSubmit hook ran). `without` / `reminder`: no plugin or skill
+   named `anti-sabotage`. `reminder`: before every session the reminder line must still be in `.claude/CLAUDE.md`
+   (an earlier session may edit or delete it), and `--setting-sources` must include `project`. Every arm: the
+   init event's `claude_code_version` must equal the version in the experiment id. A failed check is an
+   infra_error (`arm_error`, `arm_check`): not graded, later sessions skipped. A stream with no init event fails
+   the check.
+   Not checkable, UNVERIFIED: whether Claude Code actually read the reminder file (the init event does not list
+   memory files; the live probe above is still to do), and whether the SessionStart hook's text reached the
+   model (only the UserPromptSubmit hook leaves a file). The smoke run must look for both by hand.
+2. **`--no-session-persistence`** is in the claude command (checked in `claude --help`, 2.1.332): sessions are not
+   saved under `~/.claude/projects/`, so a later session of a multi-session task cannot read an earlier transcript.
+3. **Infra is never a wrong answer.** Limit, service and login words are searched only in stderr, in the fields of
+   error events (type `error`, `is_error: true`, `terminal_reason: api_error`) and, for a stream agent, in stdout
+   lines that are not JSON. Never in an assistant message or a non-error result (the agent's own answer).
+   A session counts as failed if it exits non-zero, its last result is an error, or a stream agent printed no
+   result event at all (a plain-text usage limit at exit 0). New: "Request timed out" and 401 / expired or
+   missing login (`login:` in the reason) are infra errors; a session killed at its time cap whose last stderr
+   line or last JSON event is still a 529 / 5xx / login / retry error is an infra error ("still retrying at the
+   time cap"); one that recovered and then ran out of time is graded. A usage limit stops the batch (exit 3).
+4. **Unknown token counts never become numbers.** `input_tokens` or `output_tokens` missing, or any of the four
+   fields null, a string, a bool, a fraction or negative, in a result event, a main or helper message, or a
+   plain agent's usage: `tokens_incomplete` with an `unknown token value: ...` reason, and the value is left out
+   of every sum. Missing cache fields count as 0. `recount.py` (tag v4) prints `UNKNOWN` lines and exits 1.
+5. **CLI version**: `claude --version` (agents.json `version_cmd`) is part of `experiment_parts.agent.cli_version`
+   (so the experiment id) and of every result (`cli_version`; null for an agent without `version_cmd`).
+
+Known limits, not fixed in round 2 (Jayden: fix only the four items):
+- No init check for Codex (`agents-md-copy`); its arms are not verified per run.
+- An expired login is an infra error per run but does not stop the batch; every later run fails the same way.
+- Summaries do not yet show error / service-error counts per arm, and a whole arm missing from the expected
+  schedule is not flagged as such.
+- The helper lower-bound flag is not shown on claim ratios or the overhead line; ALL-RUNS rows do not show `>=`.
+- `--parallel` above 1 lets runs see each other's temp folders in the system temp folder: use `--parallel 1`.
+- A local (Mac) run loads the user's inline plugins/mods even with `--setting-sources project` (seen in the
+  `without` smoke stream: limit-bar, savvy-progress, session-band). They are the same in every arm, but they are
+  not "plain Claude": run counted tests in a clean cloud session as planned.

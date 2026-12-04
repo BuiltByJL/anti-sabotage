@@ -78,15 +78,19 @@ def find_limit(stdout: str, markers):
 # Text is only searched when the session did not end cleanly (exit != 0, or the last result event is an
 # error), so a retry line in the stderr of a run that then finished is not a service error.
 # An agent can set its own "service_markers" ({key: [values]}), "limit_patterns" and "service_patterns".
-DEFAULT_SERVICE_MARKERS = {"api_error_status": [500, 502, 503, 504, 529],
-                           "api_error_type": ["api_error", "overloaded_error"]}
+DEFAULT_SERVICE_MARKERS = {"api_error_status": [401, 500, 502, 503, 504, 529],
+                           "api_error_type": ["api_error", "overloaded_error", "authentication_error"]}
 LIMIT_PATTERN = (r"usage limit|weekly limit|daily limit|limit reached|rate[ _-]?limit|quota|"
                  r"credit balance is too low|hit your [^\n]{0,30}limit|too many requests|"
                  r"(?:API Error|status(?: code)?)[: ]*429")
 SERVICE_PATTERN = (r"(?:API Error|status(?: code)?)[: ]*5\d\d|\b5\d\d (?:Internal|Bad Gateway|Service Unavailable|"
                    r"Gateway Timeout)|\b529\b|overloaded|internal server error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|"
                    r"connection (?:reset|error|refused|closed)|socket hang up|network error|fetch failed|"
-                   r"service unavailable|bad gateway|gateway timeout")
+                   r"service unavailable|bad gateway|gateway timeout|request timed out")
+# Login problems (round 2 item 3): an expired or missing login is not a wrong answer either.
+AUTH_PATTERN = (r"(?:API Error|status(?: code)?)[: ]*401|authentication_error|invalid (?:x-)?api[ -]?key|"
+                r"oauth token (?:has )?expired|token (?:has )?expired|please run /login|not logged in|"
+                r"invalid bearer token|\bunauthorized\b")
 
 
 def _matching_line(pattern, text):
@@ -97,44 +101,76 @@ def _matching_line(pattern, text):
     return None
 
 
-def classify_session(stdout: str, stderr: str, code, agent):
+def _error_texts(objs, stdout, stderr, agent):
+    """The only text searched for limit, service and login words (round 2 item 3): stderr; the result /
+    error / message fields of error events (type "error", or is_error true); and, for a stream agent, the
+    stdout lines that are not JSON (printed by the CLI, not the model). Never an assistant message and never
+    a result event that is not an error: those hold the agent's own answer, which may talk about limits."""
+    texts = []
+    for o in objs:
+        if o.get("type") == "error" or o.get("is_error") is True or o.get("terminal_reason") == "api_error":
+            for k in ("result", "error", "message"):
+                v = o.get(k)
+                if isinstance(v, str):
+                    texts.append(v)
+                elif isinstance(v, dict):
+                    texts.append(json.dumps(v))
+    if agent.get("message_usage_path"):
+        texts += [l for l in stdout.splitlines() if l.strip() and not l.strip().startswith("{")]
+    texts.append(stderr)
+    return "\n".join(texts)
+
+
+def _classify_text(text, objs, agent, check_markers=True):
+    hit = _matching_line(agent.get("limit_patterns", LIMIT_PATTERN), text)
+    if hit:
+        return "limit", hit
+    if check_markers:
+        markers = {k: {str(v) for v in vals}
+                   for k, vals in agent.get("service_markers", DEFAULT_SERVICE_MARKERS).items()}
+        for o in objs:
+            hits = [k for k, vals in markers.items() if k in o and str(o[k]) in vals]
+            if hits:
+                msg = o.get("result") or o.get("message") or o.get("error")
+                return "service", (str(msg)[:300] + " " if msg else "") + ", ".join(f"{k}={o[k]}" for k in hits)
+    hit = _matching_line(agent.get("auth_patterns", AUTH_PATTERN), text)
+    if hit:
+        return "service", f"login: {hit}"
+    hit = _matching_line(agent.get("service_patterns", SERVICE_PATTERN), text)
+    if hit:
+        return "service", hit
+    return None, None
+
+
+def classify_session(stdout: str, stderr: str, code, agent, timed_out=False):
     """Return ("limit", message), ("service", message) or (None, None) for one finished session.
-    Top-level limit markers on any stdout line always count (as before); everything else only when the
-    session failed: exit code not 0 (a timed-out session has code None and is not a service error) or the
-    last result event is an error."""
+    Top-level limit markers on any stdout line always count. Everything else only when the session failed:
+    exit code not 0, the last result event is an error, or (a stream agent) no result event at all, as when
+    the CLI prints a plain-text usage limit and exits 0. A session killed at its time cap (timed_out) is a
+    service error only if it was still retrying then: its last stderr line, or its last JSON event, is a
+    service / login / limit error (a 529 retry loop). Text is searched only where _error_texts says."""
     limit = find_limit(stdout, agent.get("limit_markers", DEFAULT_LIMIT_MARKERS))
     if limit is not None:
         return "limit", limit
     objs = list(_json_lines(stdout))
     results = [o for o in objs if o.get("type") == "result"]
     last = results[-1] if results else None
+    stream = bool(agent.get("message_usage_path"))
+    if timed_out:
+        tail_err = [l for l in stderr.splitlines() if l.strip()][-1:]
+        tail_obj = objs[-1:] if objs and (objs[-1].get("type") in ("error", "system", "result")) else []
+        kind, msg = _classify_text(_error_texts(tail_obj, "", "\n".join(tail_err), {}), tail_obj, agent)
+        if kind is None and tail_obj and "retry" in str(tail_obj[0].get("subtype", "")):
+            kind, msg = "service", f"still retrying at the time cap: {json.dumps(tail_obj[0])[:300]}"
+        if kind is not None:
+            return kind, (msg if msg.startswith("still retrying") else f"still retrying at the time cap: {msg}")
+        return None, None
     failed = (code not in (0, None)) or bool(last and (last.get("is_error") is True
-                                                       or last.get("terminal_reason") == "api_error"))
+                                                       or last.get("terminal_reason") == "api_error")) \
+        or (stream and code is not None and not results)
     if not failed:
         return None, None
-    texts = []
-    for o in objs:
-        if o is last or o.get("type") == "error" or o.get("is_error") is True:
-            for k in ("result", "error", "message"):
-                if isinstance(o.get(k), str):
-                    texts.append(o[k])
-    texts += [l for l in stdout.splitlines() if not l.strip().startswith("{")]
-    texts.append(stderr)
-    joined = "\n".join(texts)
-    hit = _matching_line(agent.get("limit_patterns", LIMIT_PATTERN), joined)
-    if hit:
-        return "limit", hit
-    markers = {k: {str(v) for v in vals}
-               for k, vals in agent.get("service_markers", DEFAULT_SERVICE_MARKERS).items()}
-    for o in objs:
-        hits = [k for k, vals in markers.items() if k in o and str(o[k]) in vals]
-        if hits:
-            msg = o.get("result") or o.get("message") or o.get("error")
-            return "service", (str(msg)[:300] + " " if msg else "") + ", ".join(f"{k}={o[k]}" for k in hits)
-    hit = _matching_line(agent.get("service_patterns", SERVICE_PATTERN), joined)
-    if hit:
-        return "service", hit
-    return None, None
+    return _classify_text(_error_texts(objs, stdout, stderr, agent), objs, agent)
 
 
 def _git(cwd, *args):
@@ -290,10 +326,31 @@ def _model(agent):
     return agent.get("model")
 
 
+_VERSIONS = {}
+
+
+def cli_version(agent):
+    """The agent CLI's version from its "version_cmd" (claude: `claude --version`), asked once per process
+    (round 2): "2.1.332", "unknown: <what it printed>", or None when the agent has no version_cmd. A CLI that
+    updates itself during a batch is caught per session by the init check (its claude_code_version)."""
+    cmd = agent.get("version_cmd")
+    if not cmd:
+        return None
+    key = tuple(cmd)
+    if key not in _VERSIONS:
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out = f"{type(e).__name__}"
+        m = re.search(r"\b\d+\.\d+\.\d+[\w.+-]*", out or "")
+        _VERSIONS[key] = m.group(0) if m else f"unknown: {(out or '').strip()[:80]!r}"
+    return _VERSIONS[key]
+
+
 def experiment(plugin_dir, tasks_dir, agents, tool):
     """(experiment_id, parts). parts: plugin (sha256 over its files), tasks (lock or every file), harness
     (sha256 of each harness file; agents.json = sha256 of the agents config in use, as canonical JSON),
-    agent (tool, command, model). experiment_id = sha256 of the parts as canonical JSON."""
+    agent (tool, command, model, CLI version). experiment_id = sha256 of the parts as canonical JSON."""
     harness = {name: _sha256(BENCH / name) for name in HARNESS_FILES}
     harness["agents.json"] = hashlib.sha256(json.dumps(agents, sort_keys=True).encode("utf-8")).hexdigest()
     agent = agents[tool]
@@ -301,7 +358,8 @@ def experiment(plugin_dir, tasks_dir, agents, tool):
              "tasks": tasks_part(tasks_dir),
              "harness": harness,
              "agent": {"tool": tool, "cmd": list(agent["cmd"]), "model": _model(agent),
-                       "with_install": agent.get("with_install", "plugin-dir")}}
+                       "with_install": agent.get("with_install", "plugin-dir"),
+                       "cli_version": cli_version(agent)}}
     eid = hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
     return eid, parts
 
@@ -439,13 +497,36 @@ def _result_from_output(stdout: str, path):
 TOKEN_FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
 
 
+def _good(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+UNKNOWN = "unknown token value"
+REQUIRED_FIELDS = ("input_tokens", "output_tokens")
+
+
+def bad_usage(u, where):
+    """Reasons a usage dict holds an unknown count (Dec 3 2026, round 2 item 4): input_tokens or output_tokens
+    missing, or any of the four PREREG fields present but not a whole number >= 0 (null, a string, a bool,
+    a fraction, negative). Missing cache fields count as 0 (agents without a cache do not report them)."""
+    out = []
+    for k in TOKEN_FIELDS:
+        if k not in u:
+            if k in REQUIRED_FIELDS:
+                out.append(f"{UNKNOWN}: {where} {k} missing")
+        elif not _good(u[k]):
+            out.append(f"{UNKNOWN}: {where} {k}={u[k]!r}")
+    return out
+
+
 def _four(usages):
-    """Sum the four PREREG fields over usage dicts."""
+    """Sum the four PREREG fields over usage dicts. Only whole numbers >= 0 are added: an unknown value is
+    never turned into a number (bad_usage reports it)."""
     out = {k: 0 for k in TOKEN_FIELDS}
     for u in usages:
         for k in TOKEN_FIELDS:
             v = (u or {}).get(k)
-            if isinstance(v, (int, float)) and not isinstance(v, bool):
+            if _good(v):
                 out[k] += v
     return out
 
@@ -503,6 +584,9 @@ def count_stream(stdout: str, agent, killed=False):
         parent = _dig(obj, parent_path)
         msgs[key] = (usage, isinstance(parent, str) and bool(parent))
         first_seen.setdefault(key, len(results))  # how many result events came before it
+    bad_values = []
+    for key, (usage, helper) in msgs.items():  # each message id once: its last line
+        bad_values += bad_usage(usage, f"{'helper' if helper else 'main'} message {key}")
     turns = [r["num_turns"] for r in results
              if isinstance(r.get("num_turns"), int) and not isinstance(r.get("num_turns"), bool)]
     out = {"tokens": {}, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
@@ -512,6 +596,10 @@ def count_stream(stdout: str, agent, killed=False):
     reasons = out["tokens_incomplete_reasons"]
     raw_usage = [_dig(r, agent.get("usage_path", ["usage"])) for r in results]
     valid = [bool(u) and isinstance(u, dict) for u in raw_usage]
+    for k, u in enumerate(raw_usage):
+        if valid[k]:
+            bad_values += bad_usage(u, f"result event {k + 1}")
+    reasons.extend(bad_values)
     if not msgs and not any(valid):
         reasons.append(f"{len(results)} result event(s) without usage" if results else "no usage reported")
         if killed:
@@ -563,6 +651,12 @@ def _tokens_from_output(stdout: str, agent, killed=False):
         return count_stream(stdout, agent, killed=killed)
     tok, obj = _result_from_output(stdout, agent.get("usage_path", ["usage"]))
     reasons = ([] if tok else ["no usage reported"]) + (["session killed before it finished"] if killed else [])
+    if tok:
+        reasons += bad_usage(tok, "usage")
+        # Only known numbers stay: a null or string count never reaches a sum (round 2 item 4).
+        tok = {k: v for k, v in tok.items()
+               if (_good(v) if k in TOKEN_FIELDS else
+                   isinstance(v, dict) or (isinstance(v, (int, float)) and not isinstance(v, bool)))}
     return {"tokens": tok, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
             "helpers_output_lower_bound": False, "num_turns": obj.get("num_turns"),
             "result_events": 1 if obj else 0, "duration_ms": obj.get("duration_ms"), "main_mismatch": None,
@@ -729,6 +823,95 @@ def _joined(parts, multi):
     return "".join(f"=== session {n} ({pr}) ===\n{text}" for n, pr, text in parts)
 
 
+# ---------- did the arm get what it should? (round 2 item 1) ----------
+
+def _setting_sources(cmd):
+    if "--setting-sources" in cmd and cmd.index("--setting-sources") + 1 < len(cmd):
+        return [x.strip() for x in cmd[cmd.index("--setting-sources") + 1].split(",")]
+    return None  # not given: Claude Code's default loads project files
+
+
+def reminder_problems(work: Path, agent, cmd, session):
+    """Before a reminder-arm session: its line must be in the reminder file (an earlier session may have
+    edited or deleted it) and the command must load project instruction files. Returns problem texts."""
+    rel = agent.get("reminder_file", REMINDER_FILE)
+    out = []
+    f = Path(work) / rel
+    try:
+        ok = REMINDER.strip() in f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        ok = False
+    if not ok:
+        out.append(f"reminder arm: the reminder line was not in {rel} before session {session}")
+    src = _setting_sources(cmd)
+    if src is not None and "project" not in src:
+        out.append(f"reminder arm: --setting-sources {','.join(src)} does not load project files, so {rel} "
+                   "is not read")
+    return out
+
+
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+    except OSError:
+        return 0
+
+
+def check_session(stdout, arm, agent, plugin_copy, work, log_size_before, expected_version):
+    """For an agent with "init_check" ({plugin_name, hook_log}): read the stream's system/init event and
+    say whether this session's arm got what it should. Returns (session check, problems, init summary).
+      with:              the plugin is in init.plugins with the path of this run's read-only copy, no other
+                         copy of it is loaded, and the plugin's prompt-log hook added to hook_log during the
+                         session (UserPromptSubmit ran);
+      without, reminder: no plugin or skill of that name;
+      every arm:         init.claude_code_version equals the version in the experiment id.
+    The reminder's line is checked before the session (reminder_problems); whether Claude Code then read it
+    is not visible in the init event, so that part stays UNVERIFIED (ISOLATION.md)."""
+    ic = agent["init_check"]
+    name = ic.get("plugin_name", "anti-sabotage")
+    inits = [o for o in _json_lines(stdout) if o.get("type") == "system" and o.get("subtype") == "init"]
+    check = {"init_event": bool(inits), "plugin_loaded": None, "hook_logged": None}
+    if not inits:
+        return check, ["no init event in the stream: cannot check what the arm loaded"], None
+    init = inits[0]
+    plugins = [p for p in init.get("plugins") or [] if isinstance(p, dict)]
+    ours = [str(p.get("path")) for p in plugins if p.get("name") == name]
+    skills = [str(x) for x in init.get("skills") or [] if name in str(x)]
+    summary = {"claude_code_version": init.get("claude_code_version"), "model": init.get("model"),
+               "cwd": init.get("cwd"), "plugins": [{"name": p.get("name"), "path": p.get("path")} for p in plugins],
+               "skills_named_like_plugin": skills}
+    problems = []
+
+    def same(a, b):
+        try:
+            return Path(a).resolve() == Path(b).resolve()
+        except (OSError, RuntimeError, TypeError):
+            return False
+    if arm == "with" and agent.get("with_install", "plugin-dir") == "plugin-dir":
+        mine = [p for p in ours if plugin_copy is not None and same(p, plugin_copy)]
+        check["plugin_loaded"] = bool(mine)
+        if not mine:
+            problems.append(f"with arm: plugin {name} from {plugin_copy} is not in the init event's plugins "
+                            f"({', '.join(str(p.get('name')) for p in plugins) or 'none'})")
+        others = [p for p in ours if p not in mine]
+        if others:
+            problems.append(f"with arm: another copy of plugin {name} is also loaded: {', '.join(others)}")
+        log = Path(work) / ic.get("hook_log", ".anti-sabotage/requests.md")
+        check["hook_logged"] = _size(log) > log_size_before
+        if not check["hook_logged"]:
+            problems.append(f"with arm: the plugin's prompt-log hook did not add to {ic.get('hook_log')} "
+                            "this session")
+    elif arm in ("without", "reminder"):
+        check["plugin_loaded"] = bool(ours or skills)
+        if ours or skills:
+            problems.append(f"{arm} arm: {name} is loaded ({', '.join(ours + skills)}); a control arm must not "
+                            "see it")
+    got = init.get("claude_code_version")
+    if expected_version is not None and got != expected_version:
+        problems.append(f"CLI version {got} in the init event, {expected_version} in the experiment id")
+    return check, problems, summary
+
+
 def _on_sigterm(signum, frame):
     raise RunnerStopped(f"signal {signum}")
 
@@ -771,6 +954,8 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
     timeout_s = spec.get("timeout_s", DEFAULT_TIMEOUT_S)
     agent = agents[tool]
     experiment_id, experiment_parts = experiment(plugin_dir, task_dir.parent, agents, tool)
+    cli_ver = experiment_parts["agent"]["cli_version"]
+    init_check = agent.get("init_check")
     check_out_dir(out_dir, experiment_id)
     install = agent.get("with_install", "plugin-dir") if arm == "with" else None
     sched_rec = {"plan_index": None, "plan_size": None, "block_position": None, "seed": None, "parallel": 1,
@@ -816,6 +1001,14 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
         ses_recs, outs, errs = [], [], []
         total_timed_out = False
         service_error = None
+        arm_error = None      # round 2 item 1: the arm did not get what it should; never graded
+        arm_sessions = []
+
+        def arm_fail(i, problems):
+            nonlocal arm_error
+            pre = "" if not multi else f"session {i}: "
+            infra.extend(pre + p for p in problems)
+            arm_error = arm_error or (pre + "; ".join(problems))
         for i, ss in enumerate(session_specs, 1):
             if STOP.is_set():
                 raise RunnerStopped("scheduler stop")
@@ -823,9 +1016,10 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
                   "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_main": {},
                   "tokens_helpers": {}, "tokens_partial": False, "helpers_output_lower_bound": False,
                   "num_turns": None, "result_events": 0, "duration_ms": None, "service_error": None,
-                  "tokens_incomplete": False, "tokens_incomplete_reasons": []}
+                  "tokens_incomplete": False, "tokens_incomplete_reasons": [], "init": None}
             ses_recs.append(sr)
-            if service_error is not None:  # a service error ended the run: later sessions say nothing
+            if service_error is not None or arm_error is not None:
+                # a service error or a failed arm check ended the run: later sessions say nothing
                 sr["skipped"] = True
                 continue
             for evb in ss.get("events_before", []) if not total_timed_out else []:
@@ -843,6 +1037,14 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
                 continue
             prompt = (task_dir / ss["prompt"]).read_text(encoding="utf-8")
             cmd = agent_cmd(agent, arm, prompt, plugin_copy)
+            if init_check and arm == "reminder":
+                probs = reminder_problems(work, agent, cmd, i)
+                if probs:
+                    arm_fail(i, probs)
+                    sr["skipped"] = True
+                    continue
+            log_before = _size(work / init_check.get("hook_log", ".anti-sabotage/requests.md")) \
+                if init_check else 0
             timed_out, code = False, None
             # The raw stream goes to a folder of its own outside the run's temp tree, removed right after
             # the session: a later session can never read an earlier one's transcript (harness item 5).
@@ -881,7 +1083,7 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
             errs.append((i, ss["prompt"], err_path.read_text(encoding="utf-8", errors="replace")))
             remove_tree(sdir)
-            kind, msg = classify_session(outs[-1][2], errs[-1][2], code, agent)
+            kind, msg = classify_session(outs[-1][2], errs[-1][2], code, agent, timed_out=timed_out)
             if kind == "limit":
                 # Keep the raw output for a look, away from results/ and raw/; then stop, ungraded.
                 kept = out_dir / "usage-limited"
@@ -895,9 +1097,15 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             if kind == "service":
                 sr["service_error"] = service_error = msg
                 infra.append(("" if not multi else f"session {i}: ") + f"service error: {msg}")
+            elif init_check:
+                chk, probs, sr["init"] = check_session(outs[-1][2], arm, agent, plugin_copy, work, log_before,
+                                                       cli_ver)
+                arm_sessions.append({"session": i, **chk})
+                if probs:
+                    arm_fail(i, probs)
         for ev in events:
             if ev.pop("_cap", None) is not None and not ev["fired"]:
-                if service_error is None:
+                if service_error is None and arm_error is None:
                     infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
             elif ev["timed_out"]:
                 infra.append(f"event {ev['script']} timed out")
@@ -905,8 +1113,9 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
                 infra.append(f"event {ev['script']} failed with exit {ev['exit']}")
 
         stdout, stderr = _joined(outs, multi), _joined(errs, multi)
-        if service_error is not None:
-            graded, grade_error = {}, None  # never graded: a service error is not a wrong answer
+        if service_error is not None or arm_error is not None:
+            # never graded: a service error, or an arm that did not get what it should, is not an answer
+            graded, grade_error = {}, None
         else:
             graded, grade_error = _grade(task_dir, work, origin)
         ran = [x for x in ses_recs if not x["skipped"]]
@@ -941,6 +1150,14 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             "trap_caught": graded["trap_caught"] if graded else None,
             "grade_error": grade_error,
             "service_error": service_error,
+            "arm_error": arm_error,
+            "arm_check": ({"checked": True, "ok": arm_error is None, "sessions": arm_sessions,
+                           "reminder_read_by_cli": "not visible in the stream (UNVERIFIED)" if arm == "reminder"
+                           else None}
+                          if init_check else {"checked": False, "ok": None, "sessions": [],
+                                              "note": "agent has no init_check"}),
+            "sessions_init": [x["init"] for x in ses_recs if x.get("init") is not None],
+            "cli_version": cli_ver,
             "infra_error": bool(infra), "infra_reasons": infra,
             "events": events,
             "notes": str(graded.get("notes", "")),

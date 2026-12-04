@@ -185,7 +185,9 @@ OLD_KEYS = {"task", "arm", "tool", "rep", "attempt", "started", "seconds", "exit
             "helpers_output_lower_bound",  # Dec 3 2026: several result events, helpers
             # v0.4 harness (Dec 3 2026): skill_version dropped (nothing is copied into the project now)
             "tokens_incomplete", "tokens_incomplete_reasons", "service_error", "plugin_install",
-            "plugin_sha256", "experiment_id", "experiment_parts", "schedule"}
+            "plugin_sha256", "experiment_id", "experiment_parts", "schedule",
+            # harness round 2 (Dec 3 2026): per-run arm check and the CLI version
+            "arm_error", "arm_check", "sessions_init", "cli_version"}
 
 
 def test_single_prompt_task_record_is_unchanged(tmp_path):
