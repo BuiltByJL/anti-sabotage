@@ -1,8 +1,9 @@
-<!-- DRAFT: results section is empty until the fair test finishes. Do not publish with [RESULTS] slots. -->
-
 # anti-sabotage
 
 **Your AI teammate is fast. anti-sabotage makes sure it's right.**
+
+> **Early release.** The skill and its checker work today. The fair test below is still running, so there are no
+> results yet. Watch the repo to see them land, including anywhere the skill loses.
 
 ![Without vs with anti-sabotage](docs/img/hero.png)
 
@@ -59,12 +60,21 @@ We didn't want "trust us", so we built a test and wrote the rules down before ru
 
 ### Results
 
-[RESULTS: filled only from bench/results by bench/graphs.py. Every number links to its runs. Small sample, said
-plainly. If the skill lost on something, it says so here.]
+**Not in yet.** The test is running now. When it finishes, every number goes here with a link to the runs
+behind it. Where the skill lost or made no difference, this section says so.
 
 ## Install
 
-[INSTALL: added with packaging (Claude Code plugin, `npx skills add`, plain copy for Codex/Cursor via AGENTS.md).]
+**Claude Code** (one command, then restart Claude Code):
+
+```bash
+git clone https://github.com/BuiltByJL/anti-sabotage ~/.claude/skills/anti-sabotage
+```
+
+**Other agents that read `AGENTS.md`** (Codex, Cursor and others): copy [AGENTS.md](AGENTS.md) into your project and
+follow its one-time setup line. So far it has been tested only with Claude Code.
+
+Needs Python 3.10+ and git. Nothing else to install.
 
 ## Use
 
