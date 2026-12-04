@@ -12,8 +12,8 @@ Instructions: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Progress against its steps
 - Lead design call (reversible; tell Jayden): SessionStart hook ALWAYS prints the tiny core (`skills/anti-sabotage/core.md`,
   <=70 words, with the checker's absolute path filled in) before the rules, because the SKILL.md body loads only if
   Claude invokes the skill (0 Skill-tool calls in 162 v0.3.1 runs).
-- Codex review of v0.4.1 was RUNNING at pause: output `/private/tmp/claude-501/s/640150052082/scratchpad/codex-v041-review.md`
-  (scratchpad may be wiped; if missing, re-run: brief in the same folder `codex-brief.txt`, on `../sl-v041-frozen`).
+- Codex review of v0.4.1 FAILED: ChatGPT usage limit hit mid-review ("try again at 11:35 PM" Dec 3); nothing produced. Re-run it after that: output `/private/tmp/claude-501/s/640150052082/scratchpad/codex-v041-review.md`
+  (brief saved at docs/reviews/2026-12-03-codex-v041-brief.txt; run on `../sl-v041-frozen`, which needs the two old codex review files copied into its docs/reviews/).
   Reproduce each finding before fixing (blind helper in the sparse worktree `../straight-line-v041`).
 - STEP 2 IN PROGRESS: branch `bench-v04` (worktree `../straight-line-bench`) = origin/v0.4 + origin/tasks-v04-fix merged
   (clean) + harness round 1 at ca9c2d5 (341 bench tests pass; task lock 151/151 OK). NOT yet merged with v0.4.1.

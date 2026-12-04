@@ -63,3 +63,4 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 - 2026-12-03 — Claude: Baton written (BATON.md); last 10% = v0.4 Codex fixes, harness fixes, PREREG v0.4, pilot + counted run, README/public. Side sessions archived; temp Codex worktrees removed.
 - 2026-12-03 — Claude: step 1 (v0.4.1) fixes done by blind helpers on branch v0.4.1 (379de4f, WIP, 378 pass / 1 README-only fail); verifiers stopped when Jayden closed the Mac. Resume notes at top of BATON.md.
 - 2026-12-03 — Claude: step 1 v0.4.1 done (1ac4b85; 699 tests pass in full checkout; every Codex finding fixed and reproduced by lead); step 2 harness round 1 on bench-v04 (ca9c2d5). Paused for usage reset; resume notes at top of BATON.md.
+- 2026-12-03 20:05 — Codex (via Claude): v0.4.1 review started on sl-v041-frozen, stopped by ChatGPT usage limit before any output; re-run after 11:35 PM.

@@ -1,0 +1,10 @@
+Independent code review, READ-ONLY. Repo: this folder (anti-sabotage v0.4.1, a Claude Code plugin/skill that helps AI agents on long projects reach a correct result by the shortest path; honest wording: describe agent behaviour, never claim intent).
+Scope: skills/anti-sabotage/ (SKILL.md, core.md, references/, templates/, scripts/anti_sabotage.py, scripts/anti_sabotage_hook.py), hooks/hooks.json, AGENTS.md, .claude-plugin/, .codex-plugin/, docs/INSTALL.md, docs/CHANGELOG.md (0.4.1 entry), tests/.
+DO NOT open: bench/ (anything under it), docs/council/, docs/overnight/, README.md. Do not modify any file.
+Context: your earlier review of v0.4 is docs/reviews/2026-12-03-codex-v04-code.md and docs/reviews/2026-12-03-codex-goal-audit.md (read them). v0.4.1 claims to fix every finding there plus many later ones (see CHANGELOG 0.4.1).
+Tasks, in order:
+1. For each finding in your two earlier reviews (skill-related ones; ignore bench/run.py items), say fixed / not fixed / partly, with a reproduction you actually ran (temp folders only, e.g. mktemp -d; python3 the scripts directly; the hook takes a JSON payload on stdin, see hooks/hooks.json).
+2. Hunt for NEW false all-clears: any path where the checker or hook prints a pass / OK / "No race found" / "All checks pass" / exit 0 when something was not checked or was wrong. Also any way the prompt log can leak (into git, outside the project) or lose a message silently.
+3. Check the text (SKILL.md, core.md, AGENTS.md, INSTALL.md, manifests) for claims the code does not support, contradictions, and intent words.
+4. Run: python3 -m pytest -q tests -p no:cacheprovider (report the last line; if tmp is not writable, say so).
+Output: a ranked list (High / Medium / Low), each with file:line, a one-line repro command and observed output, and Verified / Inferred labels. Be brief: at most ~800 words. End with one line: "Verdict: ready for counted testing: yes/no, because ...".
