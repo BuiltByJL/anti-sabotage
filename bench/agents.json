@@ -16,6 +16,12 @@
       "--verbose",
       "--dangerously-skip-permissions"
     ],
+    "with_install": "plugin-dir",
+    "plugin_args": [
+      "--plugin-dir",
+      "{plugin_dir}"
+    ],
+    "reminder_file": ".claude/CLAUDE.md",
     "usage_path": [
       "usage"
     ],
@@ -41,6 +47,8 @@
     "env": {
       "CODEX_HOME": "/tmp/sl-codex-home"
     },
+    "with_install": "agents-md-copy",
+    "reminder_file": "AGENTS.md",
     "usage_path": [
       "usage"
     ]

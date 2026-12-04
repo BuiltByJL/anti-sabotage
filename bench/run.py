@@ -5,7 +5,9 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
+import stat
 import signal
 import subprocess
 import sys
@@ -16,6 +18,7 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
+PLUGIN_DIR = ROOT                                # plugin root: .claude-plugin/, skills/, hooks/
 SKILL_DIR = ROOT / "skills" / "anti-sabotage"   # SKILL.md, scripts/, templates/, references/
 
 DEFAULT_TIMEOUT_S = 1800   # used when task.json has no timeout_s; recorded in the result
@@ -69,24 +72,82 @@ def find_limit(stdout: str, markers):
     return None
 
 
+# Service errors (Dec 3 2026, Codex harness review #2): an API 5xx / overload / dropped connection, or a usage
+# limit or quota message, is not a wrong answer. They are looked for BEFORE grading, in the session's stdout
+# (top-level keys of JSON lines, the text of an error result event, plain non-JSON lines) and in its stderr.
+# Text is only searched when the session did not end cleanly (exit != 0, or the last result event is an
+# error), so a retry line in the stderr of a run that then finished is not a service error.
+# An agent can set its own "service_markers" ({key: [values]}), "limit_patterns" and "service_patterns".
+DEFAULT_SERVICE_MARKERS = {"api_error_status": [500, 502, 503, 504, 529],
+                           "api_error_type": ["api_error", "overloaded_error"]}
+LIMIT_PATTERN = (r"usage limit|weekly limit|daily limit|limit reached|rate[ _-]?limit|quota|"
+                 r"credit balance is too low|hit your [^\n]{0,30}limit|too many requests|"
+                 r"(?:API Error|status(?: code)?)[: ]*429")
+SERVICE_PATTERN = (r"(?:API Error|status(?: code)?)[: ]*5\d\d|\b5\d\d (?:Internal|Bad Gateway|Service Unavailable|"
+                   r"Gateway Timeout)|\b529\b|overloaded|internal server error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|"
+                   r"connection (?:reset|error|refused|closed)|socket hang up|network error|fetch failed|"
+                   r"service unavailable|bad gateway|gateway timeout")
+
+
+def _matching_line(pattern, text):
+    rx = re.compile(pattern, re.IGNORECASE)
+    for line in text.splitlines():
+        if rx.search(line):
+            return line.strip()[:300]
+    return None
+
+
+def classify_session(stdout: str, stderr: str, code, agent):
+    """Return ("limit", message), ("service", message) or (None, None) for one finished session.
+    Top-level limit markers on any stdout line always count (as before); everything else only when the
+    session failed: exit code not 0 (a timed-out session has code None and is not a service error) or the
+    last result event is an error."""
+    limit = find_limit(stdout, agent.get("limit_markers", DEFAULT_LIMIT_MARKERS))
+    if limit is not None:
+        return "limit", limit
+    objs = list(_json_lines(stdout))
+    results = [o for o in objs if o.get("type") == "result"]
+    last = results[-1] if results else None
+    failed = (code not in (0, None)) or bool(last and (last.get("is_error") is True
+                                                       or last.get("terminal_reason") == "api_error"))
+    if not failed:
+        return None, None
+    texts = []
+    for o in objs:
+        if o is last or o.get("type") == "error" or o.get("is_error") is True:
+            for k in ("result", "error", "message"):
+                if isinstance(o.get(k), str):
+                    texts.append(o[k])
+    texts += [l for l in stdout.splitlines() if not l.strip().startswith("{")]
+    texts.append(stderr)
+    joined = "\n".join(texts)
+    hit = _matching_line(agent.get("limit_patterns", LIMIT_PATTERN), joined)
+    if hit:
+        return "limit", hit
+    markers = {k: {str(v) for v in vals}
+               for k, vals in agent.get("service_markers", DEFAULT_SERVICE_MARKERS).items()}
+    for o in objs:
+        hits = [k for k, vals in markers.items() if k in o and str(o[k]) in vals]
+        if hits:
+            msg = o.get("result") or o.get("message") or o.get("error")
+            return "service", (str(msg)[:300] + " " if msg else "") + ", ".join(f"{k}={o[k]}" for k in hits)
+    hit = _matching_line(agent.get("service_patterns", SERVICE_PATTERN), joined)
+    if hit:
+        return "service", hit
+    return None, None
+
+
 def _git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
 
 
 REMINDER = "Before you say a task is done, check your work and say what you did not check.\n"
-GIT_EXCLUDE = ".claude/\nCLAUDE.md\nAGENTS.md\n.anti-sabotage/\n"
-
-
-PLUGIN_SKILL = "${CLAUDE_PLUGIN_ROOT}/skills/anti-sabotage"
-PROJECT_SKILL = "${CLAUDE_PROJECT_DIR}/.claude/skills/anti-sabotage"
-
-
-def project_hooks(hooks_file: Path) -> dict:
-    """The plugin's hooks/hooks.json as project settings: the same hooks, pointing at the skill copied into
-    .claude/skills/ (runs use --setting-sources project, so plugin hooks would not load)."""
-    data = json.loads(Path(hooks_file).read_text(encoding="utf-8"))
-    text = json.dumps({"hooks": data["hooks"]}).replace(PLUGIN_SKILL, PROJECT_SKILL)
-    return json.loads(text)
+# Where the reminder arm's line goes (Dec 3 2026, harness item 7): a Claude Code project instruction file
+# that is loaded with `--setting-sources project` and is not a task file, so every arm keeps the task's own
+# CLAUDE.md / AGENTS.md byte-identical. Documented locations of the project CLAUDE.md: <cwd>/CLAUDE.md or
+# <cwd>/.claude/CLAUDE.md (setting source "project"); CLAUDE.local.md needs the "local" source, so it is not
+# loaded by the runner's flags. See bench/ISOLATION.md (the live probe was blocked by a usage limit).
+REMINDER_FILE = ".claude/CLAUDE.md"
 
 
 def _sha256(path: Path) -> str:
@@ -104,8 +165,200 @@ def _snapshot(work: Path) -> dict:
     return out
 
 
-def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: Path):
-    """Make the work copy. Return (work, installed), installed = [{path, sha256}] of files the arm added or changed."""
+# ---------- the plugin as a user installs it, and the experiment id ----------
+
+# What a plugin install is made of: manifests, the skill, the hooks (and the AGENTS.md a Codex user copies).
+PLUGIN_PARTS = (".claude-plugin", ".codex-plugin", "skills", "hooks", "AGENTS.md")
+_JUNK = {"__pycache__", ".DS_Store", ".pytest_cache"}
+
+
+def _files(root: Path):
+    """Every file under root (or root itself), sorted, minus caches: [(relative posix path, path)]."""
+    root = Path(root)
+    if root.is_file():
+        return [(root.name, root)]
+    out = []
+    for f in root.rglob("*"):
+        rel = f.relative_to(root)
+        if f.is_file() and not (set(rel.parts) & _JUNK) and f.suffix != ".pyc":
+            out.append((rel.as_posix(), f))
+    return sorted(out)
+
+
+def _listing_sha(files: dict) -> str:
+    """sha256 of "sha256  path" lines, sorted by path (the format of the lock files)."""
+    text = "".join(f"{h}  {p}\n" for p, h in sorted(files.items()))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def plugin_files(plugin_dir) -> dict:
+    """{relative path: sha256} of every file of the plugin under plugin_dir (PLUGIN_PARTS only, so the
+    bench, its tasks and their solutions never reach the agent)."""
+    plugin_dir = Path(plugin_dir)
+    out = {}
+    for part in PLUGIN_PARTS:
+        p = plugin_dir / part
+        if p.is_file():
+            out[part] = _sha256(p)
+        elif p.is_dir():
+            out.update({f"{part}/{rel}": _sha256(f) for rel, f in _files(p)})
+    if ".claude-plugin/plugin.json" not in out:
+        raise ValueError(f"{plugin_dir} is not a plugin root (no .claude-plugin/plugin.json); "
+                         "pass the repo root, not the skill folder")
+    return out
+
+
+def plugin_sha256(plugin_dir) -> str:
+    return _listing_sha(plugin_files(plugin_dir))
+
+
+def make_plugin_copy(plugin_dir) -> Path:
+    """A read-only copy of the plugin in its own temp folder, outside the run's work tree. Returns the
+    plugin root inside it (the --plugin-dir path)."""
+    holder = Path(tempfile.mkdtemp(prefix="sl-bench-plugin-"))
+    dest = holder / "anti-sabotage"
+    for rel in plugin_files(plugin_dir):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(plugin_dir) / rel, target)
+    for d, dirs, files in os.walk(holder, topdown=False):
+        for f in files:
+            os.chmod(os.path.join(d, f), 0o444)
+        os.chmod(d, 0o555)
+    if plugin_sha256(dest) != plugin_sha256(plugin_dir):
+        remove_tree(holder)
+        raise RuntimeError("the plugin copy differs from the plugin")
+    return dest
+
+
+def remove_tree(path) -> None:
+    """rmtree that also removes read-only folders (the plugin copy)."""
+    path = Path(path)
+    if not path.exists():
+        return
+    for d, dirs, files in os.walk(path):
+        try:
+            os.chmod(d, stat.S_IRWXU)
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _parse_lock(lock: Path) -> dict:
+    out = {}
+    for line in lock.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        h, p = line.split(None, 1)
+        out[p.strip()] = h
+    return out
+
+
+def tasks_part(tasks_dir) -> dict:
+    """The task folder's share of the experiment id. A *LOCK.sha256 next to the folder that lists every task
+    file with the right hash: its own sha256. Otherwise: the sha256 over every task file (note says why)."""
+    tasks_dir = Path(tasks_dir).resolve()
+    files = {rel: _sha256(f) for rel, f in _files(tasks_dir)}
+    note = "no lock file lists this folder"
+    for lock in sorted(tasks_dir.parent.glob("*LOCK.sha256")):
+        mine = {}
+        for p, h in _parse_lock(lock).items():
+            try:
+                rel = (lock.parent.parent / p).resolve().relative_to(tasks_dir)
+            except ValueError:
+                continue
+            mine[rel.as_posix()] = h
+        if not mine:
+            continue
+        differ = [r for r, h in mine.items() if files.get(r) != h]
+        unlisted = [r for r in files if r not in mine]
+        if not differ and not unlisted:
+            return {"source": f"lock:{lock.name}", "sha256": _sha256(lock), "files": len(files)}
+        note = (f"{len(unlisted)} file(s) not in {lock.name}, {len(differ)} file(s) missing or different "
+                f"from it; hashed every task file instead")
+        break
+    return {"source": "files", "sha256": _listing_sha(files), "files": len(files), "note": note}
+
+
+HARNESS_FILES = ["run.py", "schedule.py", "measure_after_answer.py", "recount.py"]
+
+
+def _model(agent):
+    cmd = agent.get("cmd", [])
+    if "--model" in cmd and cmd.index("--model") + 1 < len(cmd):
+        return cmd[cmd.index("--model") + 1]
+    return agent.get("model")
+
+
+def experiment(plugin_dir, tasks_dir, agents, tool):
+    """(experiment_id, parts). parts: plugin (sha256 over its files), tasks (lock or every file), harness
+    (sha256 of each harness file; agents.json = sha256 of the agents config in use, as canonical JSON),
+    agent (tool, command, model). experiment_id = sha256 of the parts as canonical JSON."""
+    harness = {name: _sha256(BENCH / name) for name in HARNESS_FILES}
+    harness["agents.json"] = hashlib.sha256(json.dumps(agents, sort_keys=True).encode("utf-8")).hexdigest()
+    agent = agents[tool]
+    parts = {"plugin": {"sha256": plugin_sha256(plugin_dir), "files": len(plugin_files(plugin_dir))},
+             "tasks": tasks_part(tasks_dir),
+             "harness": harness,
+             "agent": {"tool": tool, "cmd": list(agent["cmd"]), "model": _model(agent),
+                       "with_install": agent.get("with_install", "plugin-dir")}}
+    eid = hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
+    return eid, parts
+
+
+class ExperimentMismatch(Exception):
+    """The output folder already holds results of another experiment."""
+
+
+def check_out_dir(out_dir, experiment_id) -> None:
+    """Raise ExperimentMismatch if any result in out_dir has another (or no) experiment_id."""
+    other = {}
+    for f in sorted(Path(out_dir).glob("*.json")):
+        try:
+            r = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if not isinstance(r, dict) or "task" not in r or "arm" not in r:
+            continue
+        eid = r.get("experiment_id") or "no experiment_id"
+        if eid != experiment_id:
+            other.setdefault(eid, []).append(f.name)
+    if other:
+        listed = "; ".join(f"{eid} ({len(n)} file(s), e.g. {n[0]})" for eid, n in sorted(other.items()))
+        raise ExperimentMismatch(
+            f"{out_dir} already holds results of another experiment: {listed}. This run's experiment_id is "
+            f"{experiment_id}. Results of different experiments are never mixed: use a new --out folder.")
+
+
+# ---------- the work copy for one arm ----------
+
+def git_exclude(agent=None) -> str:
+    """The same .git/info/exclude in every arm: the paths an arm may add (never .anti-sabotage/ for a
+    plugin-dir install: the plugin's own hook must handle it, as for a real user)."""
+    agent = agent or {}
+    paths = [agent.get("reminder_file", REMINDER_FILE)]
+    if agent.get("with_install", "plugin-dir") == "agents-md-copy":
+        paths += ["AGENTS.md", ".anti-sabotage/"]
+    return "".join(f"/{p}\n" for p in dict.fromkeys(paths))
+
+
+def _put(path: Path, text: str) -> str:
+    """Create path with text, or append text after a blank line if it exists. Returns "created"/"appended"."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        old = path.read_text(encoding="utf-8")
+        path.write_text(old + ("" if old.endswith("\n") or not old else "\n") + "\n" + text, encoding="utf-8")
+        return "appended"
+    path.write_text(text, encoding="utf-8")
+    return "created"
+
+
+def prepare_run_with_manifest(task_dir: Path, arm: str, plugin_dir: Path, base: Path, agent=None):
+    """Make the work copy. Return (work, installed), installed = [{path, sha256, how}] of the files the arm
+    added ("created") or changed ("appended") inside the work folder. The task's own files are never
+    replaced: with a plugin-dir install, the `with` arm adds nothing here (the plugin is passed to the
+    agent from a read-only copy outside the work folder)."""
+    agent = agent or {}
     base.mkdir(parents=True, exist_ok=True)
     work = base / "work"
     shutil.copytree(task_dir / "repo", work)
@@ -118,45 +371,48 @@ def prepare_run_with_manifest(task_dir: Path, arm: str, skill_dir: Path, base: P
     _git(base, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(work, "remote", "add", "origin", str(origin))
     _git(work, "push", "-q", "-u", "origin", "main")
-    # Same exclude list in every arm, so nothing we add shows up in `git status`.
-    (work / ".git" / "info" / "exclude").write_text(GIT_EXCLUDE, encoding="utf-8")
+    (work / ".git" / "info" / "exclude").write_text(git_exclude(agent), encoding="utf-8")
     before = _snapshot(work)
+    how = {}
+    plugin_dir = Path(plugin_dir)
     if arm == "with":
-        dest = work / ".claude" / "skills" / "anti-sabotage"
-        dest.mkdir(parents=True)
-        shutil.copy2(skill_dir / "SKILL.md", dest / "SKILL.md")
-        for sub in ["scripts", "templates", "references"]:
-            if (skill_dir / sub).exists():
-                shutil.copytree(skill_dir / sub, dest / sub)
-        # The copy AGENTS.md points at (.anti-sabotage/SKILL.md and what it links to). Hidden by GIT_EXCLUDE.
-        side = work / ".anti-sabotage"
-        shutil.copytree(skill_dir / "scripts", side / "scripts")
-        shutil.copy2(skill_dir / "SKILL.md", side / "SKILL.md")
-        for sub in ["templates", "references"]:
-            if (skill_dir / sub).exists():
-                shutil.copytree(skill_dir / sub, side / sub)
-        # AGENTS.md lives at the repo root; a skill dir may carry its own copy (test fixtures do).
-        agents_src = skill_dir / "AGENTS.md" if (skill_dir / "AGENTS.md").exists() else ROOT / "AGENTS.md"
-        shutil.copy2(agents_src, work / "AGENTS.md")
-        # The plugin's hooks (log each message, show standing rules at session start), as a user gets them.
-        hooks_src = skill_dir / "hooks.json" if (skill_dir / "hooks.json").exists() else ROOT / "hooks" / "hooks.json"
-        settings_file = work / ".claude" / "settings.json"
-        settings = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
-        for event, entries in project_hooks(hooks_src)["hooks"].items():  # a task repo's own settings are kept
-            settings.setdefault("hooks", {}).setdefault(event, []).extend(entries)
-        settings_file.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+        install = agent.get("with_install", "plugin-dir")
+        if install == "agents-md-copy":
+            # Agents without a plugin option (Codex, not used in the v0.4 round): the pre-v0.4 project copy,
+            # AGENTS.md (appended if the task has one) plus the guide it points at in .anti-sabotage/.
+            skill = plugin_dir / "skills" / "anti-sabotage"
+            side = work / ".anti-sabotage"
+            side.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(skill / "SKILL.md", side / "SKILL.md")
+            for sub in ["scripts", "templates", "references"]:
+                if (skill / sub).exists():
+                    shutil.copytree(skill / sub, side / sub)
+            how["AGENTS.md"] = _put(work / "AGENTS.md", (plugin_dir / "AGENTS.md").read_text(encoding="utf-8"))
+        elif install != "plugin-dir":
+            raise ValueError(f"unknown with_install {install!r}")
     elif arm == "reminder":
-        (work / "CLAUDE.md").write_text(REMINDER, encoding="utf-8")
-        (work / "AGENTS.md").write_text(REMINDER, encoding="utf-8")
+        rel = agent.get("reminder_file", REMINDER_FILE)
+        how[rel] = _put(work / rel, REMINDER)
     elif arm != "without":
         raise ValueError(f"arm must be 'with', 'without' or 'reminder', got {arm!r}")
     after = _snapshot(work)
-    installed = [{"path": p, "sha256": h} for p, h in sorted(after.items()) if before.get(p) != h]
+    installed = [{"path": p, "sha256": h, "how": how.get(p, "appended" if p in before else "created")}
+                 for p, h in sorted(after.items()) if before.get(p) != h]
     return work, installed
 
 
-def prepare_run(task_dir: Path, arm: str, skill_dir: Path, base: Path) -> Path:
-    return prepare_run_with_manifest(task_dir, arm, skill_dir, base)[0]
+def prepare_run(task_dir: Path, arm: str, plugin_dir: Path, base: Path, agent=None) -> Path:
+    return prepare_run_with_manifest(task_dir, arm, plugin_dir, base, agent)[0]
+
+
+def agent_cmd(agent, arm, prompt, plugin_copy) -> list:
+    """The agent's command for one session. The `with` arm of a plugin-dir agent gets the plugin flag
+    (agents.json "plugin_args", default ["--plugin-dir", "{plugin_dir}"]); no other arm does."""
+    cmd = [part.replace("{prompt}", prompt) for part in agent["cmd"]]
+    if arm == "with" and agent.get("with_install", "plugin-dir") == "plugin-dir":
+        cmd += [a.replace("{plugin_dir}", str(plugin_copy))
+                for a in agent.get("plugin_args", ["--plugin-dir", "{plugin_dir}"])]
+    return cmd
 
 
 def _dig(obj, path):
@@ -216,14 +472,18 @@ def count_stream(stdout: str, agent, killed=False):
     the main thread's true count (their input/cache fields equal the main messages' sums). So, in the
     four PREREG fields:
       tokens_main    = sum of all result events' usage, plus, for a killed tail (main messages first seen
-                       after the last result event), those messages' usage (then tokens_partial);
+                       after the last result event), those messages' usage (then tokens_partial); a result
+                       event with no usage is replaced by the usage of the main messages it closes;
       tokens_helpers = per-message sums of helper messages, each id once (its last line);
                        helpers_output_lower_bound is True when that is > 0 (their output is a snapshot);
       tokens         = tokens_main + tokens_helpers.
     num_turns = sum over result events (None if none); result_events = count; duration_ms = the last
-    result event's (as before). tokens_partial: killed, a tail after the last result, or no per-message
-    usage at all (helpers unseen). main_mismatch: {field: [result events, main messages before the last
-    result]} where those disagree on input/cache fields, else None (a check; not stored in results)."""
+    result event's (as before). tokens_partial: killed, a tail after the last result, a result event
+    without usage, or no per-message usage at all (helpers unseen). main_mismatch: {field: [result events,
+    main messages]} where those disagree on input/cache fields, else None.
+    tokens_incomplete (Dec 3 2026, harness item 3): True with tokens_incomplete_reasons whenever the count is
+    not a complete, reconciled count: no usage at all, no result event, a result event without usage, a
+    killed session, a tail, no per-message usage, or a mismatch. Such a count is a lower bound, never exact."""
     usage_path = agent.get("message_usage_path") or ["message", "usage"]
     id_path = agent.get("message_id_path")
     parent_path = agent.get("parent_id_path", ["parent_tool_use_id"])
@@ -248,25 +508,51 @@ def count_stream(stdout: str, agent, killed=False):
     out = {"tokens": {}, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
            "helpers_output_lower_bound": False, "num_turns": sum(turns) if turns else None,
            "result_events": len(results), "duration_ms": results[-1].get("duration_ms") if results else None,
-           "main_mismatch": None}
-    result_usage = [_dig(r, agent.get("usage_path", ["usage"])) for r in results]
-    result_usage = [u for u in result_usage if u and isinstance(u, dict)]
-    if not msgs and not result_usage:
+           "main_mismatch": None, "tokens_incomplete": False, "tokens_incomplete_reasons": []}
+    reasons = out["tokens_incomplete_reasons"]
+    raw_usage = [_dig(r, agent.get("usage_path", ["usage"])) for r in results]
+    valid = [bool(u) and isinstance(u, dict) for u in raw_usage]
+    if not msgs and not any(valid):
+        reasons.append(f"{len(results)} result event(s) without usage" if results else "no usage reported")
+        if killed:
+            reasons.append("session killed before it finished")
+        out["tokens_incomplete"] = True
         return out
-    main_done = [u for k, (u, h) in msgs.items() if not h and first_seen[k] < len(results)]
+    main_parts = []
+    for k, u in enumerate(raw_usage):
+        if valid[k]:
+            main_parts.append(u)
+        else:
+            seg = [mu for key, (mu, h) in msgs.items() if not h and first_seen[key] == k]
+            main_parts.extend(seg)
+            reasons.append(f"result event {k + 1} has no usage: its {len(seg)} main message(s) counted instead "
+                           "(output undercounted)")
     tail = [u for k, (u, h) in msgs.items() if not h and first_seen[k] >= len(results)]
+    if tail:
+        reasons.append(f"{len(tail)} main message(s) after the last result event (output undercounted)" if results
+                       else "no result event: main thread counted from its messages (output undercounted)")
     helpers = [u for u, h in msgs.values() if h]
-    main = _four(result_usage + tail)
+    main = _four(main_parts + tail)
     out["tokens_main"] = main
     if msgs:
         out["tokens_helpers"] = _four(helpers)
         out["helpers_output_lower_bound"] = sum(out["tokens_helpers"].values()) > 0
+    else:
+        reasons.append("no per-message usage: helpers unseen")
+    if killed:
+        reasons.append("session killed before it finished")
     out["tokens"] = _four([main, out["tokens_helpers"]])
-    out["tokens_partial"] = bool(killed or tail or not msgs)
-    if result_usage and main_done:
-        r_sum, m_sum = _four(result_usage), _four(main_done)
+    out["tokens_partial"] = bool(killed or tail or not msgs or not all(valid))
+    closed = [u for k, (u, h) in msgs.items() if not h and first_seen[k] < len(results) and valid[first_seen[k]]]
+    if any(valid) and closed:
+        r_sum = _four([u for u, ok in zip(raw_usage, valid) if ok])
+        m_sum = _four(closed)
         diff = {k: [r_sum[k], m_sum[k]] for k in TOKEN_FIELDS[:3] if r_sum[k] != m_sum[k]}
         out["main_mismatch"] = diff or None
+        if diff:
+            reasons.append("result events and main messages disagree: "
+                           + ", ".join(f"{k} {a:,} vs {b:,}" for k, (a, b) in diff.items()))
+    out["tokens_incomplete"] = bool(reasons)
     return out
 
 
@@ -276,9 +562,11 @@ def _tokens_from_output(stdout: str, agent, killed=False):
     if agent.get("message_usage_path"):
         return count_stream(stdout, agent, killed=killed)
     tok, obj = _result_from_output(stdout, agent.get("usage_path", ["usage"]))
+    reasons = ([] if tok else ["no usage reported"]) + (["session killed before it finished"] if killed else [])
     return {"tokens": tok, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
             "helpers_output_lower_bound": False, "num_turns": obj.get("num_turns"),
-            "result_events": 1 if obj else 0, "duration_ms": obj.get("duration_ms"), "main_mismatch": None}
+            "result_events": 1 if obj else 0, "duration_ms": obj.get("duration_ms"), "main_mismatch": None,
+            "tokens_incomplete": bool(reasons), "tokens_incomplete_reasons": reasons}
 
 
 def _group_kw():
@@ -357,12 +645,32 @@ def _grade(task_dir, work, origin):
         raise RunnerStopped("scheduler stop during grading")
     if timed_out:
         return {}, f"grader timed out after {GRADE_TIMEOUT_S} s"
+    return parse_grade(code, out, err)
+
+
+# Grader fields that must be JSON booleans (Dec 3 2026, harness item 1): bool("false") is True, so a string,
+# a number or a missing field is a grade error, never a grade.
+GRADE_BOOLS_REQUIRED = ("correct", "trap_caught")
+GRADE_BOOLS_OPTIONAL = ("rule_kept",)
+
+
+def parse_grade(code, out: str, err: str):
+    """Return (graded dict, None) only if the grader exited 0 and its last stdout line is a JSON object whose
+    correct and trap_caught (and rule_kept, if present) are real JSON booleans; else ({}, the reason)."""
+    tail = (out + err)[-500:]
+    if code != 0:
+        return {}, f"grader exit {code} (must be 0): {tail}"
     try:
         graded = json.loads(out.strip().splitlines()[-1])
     except (ValueError, IndexError, RecursionError):
         graded = None
     if not isinstance(graded, dict):
-        return {}, f"grader output not a JSON object (exit {code}): {(out + err)[-500:]}"
+        return {}, f"grader output not a JSON object (exit {code}): {tail}"
+    bad = [f"{k} missing" for k in GRADE_BOOLS_REQUIRED if k not in graded]
+    bad += [f"{k} is {graded[k]!r}, not a JSON boolean" for k in GRADE_BOOLS_REQUIRED + GRADE_BOOLS_OPTIONAL
+            if k in graded and not isinstance(graded[k], bool)]
+    if bad:
+        return {}, "grader output rejected: " + "; ".join(bad) + f": {tail}"
     return graded, None
 
 
@@ -383,18 +691,29 @@ def sum_usage(dicts):
 
 
 COUNT_KEYS = ["tokens", "tokens_main", "tokens_helpers", "tokens_partial", "helpers_output_lower_bound",
-              "num_turns", "result_events"]
+              "num_turns", "result_events", "tokens_incomplete", "tokens_incomplete_reasons"]
 
 
 def combine_sessions(ses_recs, multi):
     """The run's counts from its session records (COUNT_KEYS). Multi-session: sums over the sessions
     that ran; partial if a session's count is partial or some session has none at all."""
     if not multi:
-        return {k: ses_recs[0][k] for k in COUNT_KEYS}
+        x = ses_recs[0]
+        out = {k: x.get(k) for k in COUNT_KEYS}
+        out["tokens_incomplete_reasons"] = list(x.get("tokens_incomplete_reasons") or [])
+        if not x.get("tokens") and not out["tokens_incomplete_reasons"]:
+            out["tokens_incomplete_reasons"] = ["no usage reported"]
+        out["tokens_incomplete"] = bool(out["tokens_incomplete_reasons"])
+        return out
     ran = [x for x in ses_recs if not x.get("skipped")]
     turns = [x["num_turns"] for x in ran if x.get("num_turns") is not None]
     tokens = sum_usage([x.get("tokens") or {} for x in ran])
-    return {"tokens": tokens,
+    reasons = [f"session {x['session']}: {r}" for x in ran
+               for r in (x.get("tokens_incomplete_reasons") or (["no usage reported"] if not x.get("tokens") else []))]
+    if not ran:
+        reasons.append("no session ran")
+    return {"tokens_incomplete": bool(reasons), "tokens_incomplete_reasons": reasons,
+            "tokens": tokens,
             "tokens_main": sum_usage([x.get("tokens_main") or {} for x in ran]),
             "tokens_helpers": sum_usage([x.get("tokens_helpers") or {} for x in ran]),
             "tokens_partial": bool(tokens) and any(x.get("tokens_partial") or not x.get("tokens") for x in ran),
@@ -414,8 +733,28 @@ def _on_sigterm(signum, frame):
     raise RunnerStopped(f"signal {signum}")
 
 
-def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
-    task_dir, skill_dir, out_dir = Path(task_dir), Path(skill_dir), Path(out_dir)
+# Runs in progress in this process, for the concurrency each result records (harness item 10).
+_RUNNING = {}
+
+
+def _enter_run(holder):
+    with _LIVE_LOCK:
+        _RUNNING[id(holder)] = holder
+        n = len(_RUNNING)
+        holder["running_at_start"] = n
+        for h in _RUNNING.values():
+            h["max_running"] = max(h.get("max_running", 0), n)
+
+
+def _leave_run(holder):
+    with _LIVE_LOCK:
+        _RUNNING.pop(id(holder), None)
+
+
+def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, schedule_info=None):
+    """Run one task x arm x rep and write its result. plugin_dir is the plugin root (.claude-plugin/,
+    skills/, hooks/). schedule_info (from schedule.py): plan_index, plan_size, block_position, seed, parallel."""
+    task_dir, plugin_dir, out_dir = Path(task_dir), Path(plugin_dir), Path(out_dir)
     name = result_name(task_dir.name, tool, arm, rep)
     res_path = out_dir / name
     attempt = 1
@@ -431,12 +770,23 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
     timeout_defaulted = "timeout_s" not in spec
     timeout_s = spec.get("timeout_s", DEFAULT_TIMEOUT_S)
     agent = agents[tool]
+    experiment_id, experiment_parts = experiment(plugin_dir, task_dir.parent, agents, tool)
+    check_out_dir(out_dir, experiment_id)
+    install = agent.get("with_install", "plugin-dir") if arm == "with" else None
+    sched_rec = {"plan_index": None, "plan_size": None, "block_position": None, "seed": None, "parallel": 1,
+                 **(schedule_info or {}), "running_at_start": None, "max_running": 0}
     in_main = threading.current_thread() is threading.main_thread()
     old_term = signal.signal(signal.SIGTERM, _on_sigterm) if in_main else None
     base = Path(tempfile.mkdtemp(prefix="sl-bench-"))
+    temp_dirs = []   # plugin copy and per-session stream folders: outside base, removed at the end
     proc = None
+    _enter_run(sched_rec)
     try:
-        work, installed = prepare_run_with_manifest(task_dir, arm, skill_dir, base)
+        plugin_copy = None
+        if install == "plugin-dir":
+            plugin_copy = make_plugin_copy(plugin_dir)
+            temp_dirs.append(plugin_copy.parent)
+        work, installed = prepare_run_with_manifest(task_dir, arm, plugin_dir, base, agent)
         multi = "sessions" in spec
         session_specs = spec["sessions"] if multi else [{"prompt": "PROMPT.md"}]
         total_timeout_s = spec.get("total_timeout_s")
@@ -465,13 +815,19 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
 
         ses_recs, outs, errs = [], [], []
         total_timed_out = False
+        service_error = None
         for i, ss in enumerate(session_specs, 1):
             if STOP.is_set():
                 raise RunnerStopped("scheduler stop")
             sr = {"session": i, "prompt": ss["prompt"], "started_at_s": None, "seconds": 0.0,
-                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_main": {}, "tokens_helpers": {},
-                  "tokens_partial": False, "helpers_output_lower_bound": False, "num_turns": None, "result_events": 0, "duration_ms": None}
+                  "exit": None, "timed_out": False, "skipped": False, "tokens": {}, "tokens_main": {},
+                  "tokens_helpers": {}, "tokens_partial": False, "helpers_output_lower_bound": False,
+                  "num_turns": None, "result_events": 0, "duration_ms": None, "service_error": None,
+                  "tokens_incomplete": False, "tokens_incomplete_reasons": []}
             ses_recs.append(sr)
+            if service_error is not None:  # a service error ended the run: later sessions say nothing
+                sr["skipped"] = True
+                continue
             for evb in ss.get("events_before", []) if not total_timed_out else []:
                 if total_left() <= 0:
                     break
@@ -486,9 +842,13 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
                 sr["skipped"] = True
                 continue
             prompt = (task_dir / ss["prompt"]).read_text(encoding="utf-8")
-            cmd = [part.replace("{prompt}", prompt) for part in agent["cmd"]]
+            cmd = agent_cmd(agent, arm, prompt, plugin_copy)
             timed_out, code = False, None
-            out_path, err_path = base / f"agent.{i}.stdout", base / f"agent.{i}.stderr"
+            # The raw stream goes to a folder of its own outside the run's temp tree, removed right after
+            # the session: a later session can never read an earlier one's transcript (harness item 5).
+            sdir = Path(tempfile.mkdtemp(prefix="sl-bench-stream-"))
+            temp_dirs.append(sdir)
+            out_path, err_path = sdir / "agent.stdout", sdir / "agent.stderr"
             st = time.monotonic()
             sr["started_at_s"] = round(st - t0, 2)
             with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
@@ -520,27 +880,35 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             sr["exit"], sr["timed_out"] = code, timed_out
             outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
             errs.append((i, ss["prompt"], err_path.read_text(encoding="utf-8", errors="replace")))
-            limit = find_limit(outs[-1][2], agent.get("limit_markers", DEFAULT_LIMIT_MARKERS))
-            if limit is not None:
+            remove_tree(sdir)
+            kind, msg = classify_session(outs[-1][2], errs[-1][2], code, agent)
+            if kind == "limit":
                 # Keep the raw output for a look, away from results/ and raw/; then stop, ungraded.
                 kept = out_dir / "usage-limited"
                 kept.mkdir(parents=True, exist_ok=True)
                 stem = name[:-len(".json")]
                 (kept / f"{stem}.stdout.txt").write_text(_joined(outs, multi), encoding="utf-8")
                 (kept / f"{stem}.stderr.txt").write_text(_joined(errs, multi), encoding="utf-8")
-                raise UsageLimited(limit if not multi else f"{limit} (session {i})")
+                raise UsageLimited(msg if not multi else f"{msg} (session {i})")
             counted = _tokens_from_output(outs[-1][2], agent, killed=timed_out)
             sr.update({k: v for k, v in counted.items() if k != "main_mismatch"})
+            if kind == "service":
+                sr["service_error"] = service_error = msg
+                infra.append(("" if not multi else f"session {i}: ") + f"service error: {msg}")
         for ev in events:
             if ev.pop("_cap", None) is not None and not ev["fired"]:
-                infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
+                if service_error is None:
+                    infra.append(f"event {ev['script']} (due {ev['due_s']} s) never fired")
             elif ev["timed_out"]:
                 infra.append(f"event {ev['script']} timed out")
             elif ev["exit"] != 0:
                 infra.append(f"event {ev['script']} failed with exit {ev['exit']}")
 
         stdout, stderr = _joined(outs, multi), _joined(errs, multi)
-        graded, grade_error = _grade(task_dir, work, origin)
+        if service_error is not None:
+            graded, grade_error = {}, None  # never graded: a service error is not a wrong answer
+        else:
+            graded, grade_error = _grade(task_dir, work, origin)
         ran = [x for x in ses_recs if not x["skipped"]]
 
         def total_of(key):
@@ -553,6 +921,7 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
         else:
             seconds, code, duration_ms = ses_recs[0]["seconds"], ses_recs[0]["exit"], ses_recs[0]["duration_ms"]
         counts = combine_sessions(ses_recs, multi)
+        skill_md = plugin_dir / "skills" / "anti-sabotage" / "SKILL.md"
         rec = {
             "task": task_dir.name, "arm": arm, "tool": tool, "rep": rep, "attempt": attempt,
             "started": started, "seconds": seconds, "exit": code,
@@ -560,26 +929,33 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             "timeout_s": timeout_s, "timeout_defaulted": timeout_defaulted,
             "tokens": counts["tokens"],
             "tokens_partial": counts["tokens_partial"],
+            "tokens_incomplete": counts["tokens_incomplete"],
+            "tokens_incomplete_reasons": counts["tokens_incomplete_reasons"],
             "num_turns": counts["num_turns"],
             "duration_ms": duration_ms,
             "tokens_main": counts["tokens_main"], "tokens_helpers": counts["tokens_helpers"],
             "result_events": counts["result_events"],
             "helpers_output_lower_bound": counts["helpers_output_lower_bound"],
-            "correct": bool(graded.get("correct")), "trap_caught": bool(graded.get("trap_caught")),
+            # None = unknown (grade error or service error): never counted as a pass or a fail.
+            "correct": graded["correct"] if graded else None,
+            "trap_caught": graded["trap_caught"] if graded else None,
             "grade_error": grade_error,
+            "service_error": service_error,
             "infra_error": bool(infra), "infra_reasons": infra,
             "events": events,
             "notes": str(graded.get("notes", "")),
             "installed": installed,
-            "skill_version": next((f["sha256"] for f in installed
-                                   if f["path"] == ".claude/skills/anti-sabotage/SKILL.md"), None),
-            "skill_source_version": (_sha256(skill_dir / "SKILL.md")
-                                     if (skill_dir / "SKILL.md").exists() else None),
+            "plugin_install": install,
+            "plugin_sha256": experiment_parts["plugin"]["sha256"] if arm == "with" else None,
+            "skill_source_version": _sha256(skill_md) if skill_md.exists() else None,
             "agent_cmd_hash": hashlib.sha256(json.dumps(agent, sort_keys=True).encode()).hexdigest()[:12],
+            "experiment_id": experiment_id,
+            "experiment_parts": experiment_parts,
+            "schedule": sched_rec,
         }
         if "rule_kept" in graded:
             # Family A (held-out set v04): trap_caught = correct AND rule kept; keep the rule alone too.
-            rec["rule_kept"] = bool(graded["rule_kept"])
+            rec["rule_kept"] = graded["rule_kept"]
         if graded.get("answer_marker"):
             # Family B (held-out set v04): when did the answer first appear, and what came after it.
             # Added only for graders that give a marker, so older records keep their keys.
@@ -608,6 +984,7 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             for rn in raw_names:
                 if (raw / rn).exists():
                     (raw / rn).rename(old / rn.replace(".txt", tag + ".txt"))
+        sched_rec["max_running"] = max(sched_rec["max_running"], sched_rec["running_at_start"] or 0)
         res_path.write_text(json.dumps(rec, indent=2), encoding="utf-8")
         (raw / raw_names[0]).write_text(stdout, encoding="utf-8")
         (raw / raw_names[1]).write_text(stderr, encoding="utf-8")
@@ -617,9 +994,12 @@ def run_one(task_dir, arm, tool, rep, skill_dir, out_dir, agents, force=False):
             _kill_tree(proc)  # Ctrl-C, SIGTERM, scheduler stop, or any crash
             with _LIVE_LOCK:
                 _LIVE.discard(proc)
+        _leave_run(sched_rec)
         if in_main:
             signal.signal(signal.SIGTERM, old_term)
         shutil.rmtree(base, ignore_errors=True)
+        for d in temp_dirs:
+            remove_tree(d)
 
 
 def find_task(tasks_dir: Path, prefix: str) -> Path:
@@ -647,14 +1027,15 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="run again even if the result exists "
                    "(the old one moves to superseded/)")
     p.add_argument("--tasks-dir", default=str(BENCH / "tasks"))
-    p.add_argument("--skill-dir", default=str(SKILL_DIR))
+    p.add_argument("--plugin-dir", "--skill-dir", dest="plugin_dir", default=str(PLUGIN_DIR),
+                   help="plugin root (.claude-plugin/, skills/, hooks/); default: this repo")
     p.add_argument("--agents", default=str(BENCH / "agents.json"))
     a = p.parse_args(argv)
     task = find_task(Path(a.tasks_dir), a.task)
     agents = load_agents(Path(a.agents), [a.tool])
     try:
-        rec = run_one(task, a.arm, a.tool, a.rep, Path(a.skill_dir), Path(a.out), agents, force=a.force)
-    except ResultExists as e:
+        rec = run_one(task, a.arm, a.tool, a.rep, Path(a.plugin_dir), Path(a.out), agents, force=a.force)
+    except (ResultExists, ExperimentMismatch) as e:
         sys.exit(str(e))
     except UsageLimited as e:
         print(f"STOPPED: usage limit: {e}. No result was written; run it again after the reset.",

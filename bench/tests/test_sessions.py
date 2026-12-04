@@ -179,10 +179,13 @@ def test_raw_stdout_keeps_every_session(tmp_path):
 OLD_KEYS = {"task", "arm", "tool", "rep", "attempt", "started", "seconds", "exit", "timed_out",
             "timeout_s", "timeout_defaulted", "tokens", "num_turns", "duration_ms", "correct",
             "trap_caught", "grade_error", "infra_error", "infra_reasons", "events", "notes",
-            "installed", "skill_version", "skill_source_version", "agent_cmd_hash",
+            "installed", "skill_source_version", "agent_cmd_hash",
             "tokens_partial",  # tokens_partial: re-review R13, Dec 3 2026
             "tokens_main", "tokens_helpers", "result_events",
-            "helpers_output_lower_bound"}  # Dec 3 2026: several result events, helpers
+            "helpers_output_lower_bound",  # Dec 3 2026: several result events, helpers
+            # v0.4 harness (Dec 3 2026): skill_version dropped (nothing is copied into the project now)
+            "tokens_incomplete", "tokens_incomplete_reasons", "service_error", "plugin_install",
+            "plugin_sha256", "experiment_id", "experiment_parts", "schedule"}
 
 
 def test_single_prompt_task_record_is_unchanged(tmp_path):

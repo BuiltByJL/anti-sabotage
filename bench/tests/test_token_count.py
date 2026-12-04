@@ -146,7 +146,7 @@ def test_recount_rewrites_counts_and_keeps_everything_else(tmp_path, capsys):
     assert new["tokens"] == ALL and new["tokens_main"] == MAIN and new["tokens_helpers"] == HELP
     assert new["num_turns"] == 17 and new["result_events"] == 2 and new["tokens_partial"] is False
     assert new["helpers_output_lower_bound"] is True and "main_mismatch" not in new
-    assert new["recounted"] == "2026-12-03 v2"
+    assert new["recounted"] == "2026-12-03 v3"
     for k in ["correct", "trap_caught", "seconds", "notes", "duration_ms", "task", "arm", "rep"]:
         assert new[k] == old[k]
     printed = capsys.readouterr().out
@@ -198,7 +198,7 @@ def test_recount_multi_session_raw(tmp_path):
     assert new["tokens"] == {k: 2 * v for k, v in ALL.items()}
     assert new["tokens_helpers"] == {k: 2 * v for k, v in HELP.items()}
     assert new["num_turns"] == 34 and new["result_events"] == 4 and new["helpers_output_lower_bound"] is True
-    assert new["correct"] is True and new["trap_caught"] is True and new["recounted"] == "2026-12-03 v2"
+    assert new["correct"] is True and new["trap_caught"] is True and new["recounted"] == "2026-12-03 v3"
 
 
 def test_recount_matches_the_runner_on_its_own_raw_output(tmp_path):

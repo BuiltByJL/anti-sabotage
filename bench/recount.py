@@ -5,9 +5,10 @@
 
 For every top-level *.json result in the folder: reads raw/<name>.stdout.txt (a multi-session run has one
 "=== session N (PROMPT) ===" header per session that ran, each followed by that session's stdout), and
-rewrites tokens, tokens_main, tokens_helpers, helpers_output_lower_bound, num_turns, result_events and
-tokens_partial (per session too), plus recounted. Prints a MISMATCH line where the result events' sum and
-the main thread's per-message sum disagree on input / cache-creation / cache-read. Every other field is kept; correct and trap_caught are never touched.
+rewrites tokens, tokens_main, tokens_helpers, helpers_output_lower_bound, num_turns, result_events,
+tokens_partial, tokens_incomplete and tokens_incomplete_reasons (per session too), plus recounted. Prints a
+MISMATCH line where the result events' sum and the main thread's per-message sum disagree on input /
+cache-creation / cache-read; such a result is tokens_incomplete, and the exit code is 1 (as for a skip). Every other field is kept; correct and trap_caught are never touched.
 Prints old vs new totals (input + cache-creation + cache-read + output) per file.
 Why (Dec 3 2026): a stream can hold several `result` events plus helper (subagent) messages, and the
 runner had kept only the last result event's usage.
@@ -22,7 +23,7 @@ BENCH = Path(__file__).resolve().parent
 sys.path.insert(0, str(BENCH))
 import run as bench
 
-TAG = "2026-12-03 v2"
+TAG = "2026-12-03 v3"  # v3: tokens_incomplete, result events without usage
 HEADER = re.compile(r"=== session (\d+) \(([^\n]*?)\) ===\n")
 
 
@@ -128,7 +129,10 @@ def main(argv=None):
         print(f"| {name} | {_fmt(ot)} | {_fmt(nt)} | {_fmt(m)} | {_fmt(h)} | {_fmt(otu)} | {_fmt(ntu)} | "
               f"{ev} | {'yes' if part else 'no'} |")
     print(f"{len(rows)} recounted, {problems} skipped, {mismatch_count} mismatch(es).")
-    return 1 if problems else 0
+    if mismatch_count:
+        print("Exit 1: a mismatch means the count is not reconciled; those results are marked "
+              "tokens_incomplete and are lower bounds.")
+    return 1 if problems or mismatch_count else 0
 
 
 if __name__ == "__main__":

@@ -58,15 +58,17 @@ def test_a_marker_on_an_earlier_line_counts(tmp_path):
         bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", agents)
 
 
-def test_other_errors_and_nested_text_are_graded_as_usual(tmp_path):
+def test_api_500_is_a_service_error_and_nested_text_is_not_a_limit(tmp_path):
+    # v0.4 harness (item 2): an API 500 is an infra error, classified before grading, never a wrong answer.
+    # The limit marker words only inside a tool result (not a top-level key) still do not stop the batch.
     t, s = make_task(tmp_path), make_skill(tmp_path)
-    # an ordinary API error, and the marker words only inside a tool result (not a top-level key)
     agents = printer({"type": "user", "message": {"content": '{"api_error": "usage_limit_reached"}'}},
                      {"type": "result", "is_error": True, "api_error_status": 500,
                       "api_error_type": "api_error", "result": "overloaded",
                       "usage": {"input_tokens": 1}})
     rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", agents)
-    assert rec["correct"] is False and rec["exit"] == 1
+    assert rec["correct"] is None and rec["exit"] == 1
+    assert rec["infra_error"] is True and "service error" in rec["infra_reasons"][0]
     assert len(list((tmp_path / "out").glob("*.json"))) == 1
 
 

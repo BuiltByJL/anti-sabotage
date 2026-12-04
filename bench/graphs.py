@@ -8,6 +8,9 @@ included) are left out of every measure. If a counted run has no token count, th
 is not drawn and reads "incomplete (N runs without token counts)". One chart per file, for each set that has runs: tokens per correct result, correct
 results, traps caught, median seconds. Every chart states n and "pilot-size sample"; y axes start at 0;
 only measured numbers are drawn. A set with no runs is skipped.
+A tokens bar whose arm has a run with incomplete tokens or helper output undercounted reads "≥ N (lower
+bound: ...)". Results of different experiments (experiment_id) are never drawn together: exit 2 with the ids.
+Duplicate runs and missing task/arm/rep cells are listed in CHARTS.md and on stderr.
 """
 import argparse
 import statistics
@@ -64,11 +67,13 @@ def chart_specs(records):
             mine = [r for r in rs if r["arm"] == a]
             toks = [summ.total_tokens(r) for r in mine]
             secs = [r["seconds"] for r in mine if r.get("seconds") is not None]
-            correct = sum(bool(r.get("correct")) for r in mine)
+            correct = sum(r.get("correct") is True for r in mine)
             missing = sum(t is None for t in toks)
-            partial = sum(bool(r.get("tokens_partial")) and t is not None for r, t in zip(mine, toks))
+            partial = sum(summ.tokens_incomplete(r) and t is not None for r, t in zip(mine, toks))
+            helpers = sum(summ.helpers_lower_bound(r) for r in mine)
             st[a] = {"runs": len(mine), "correct": correct, "missing": missing, "partial": partial,
-                     "traps": sum(bool(r.get("trap_caught")) for r in mine),
+                     "helpers": helpers,
+                     "traps": sum(r.get("trap_caught") is True for r in mine),
                      "tpc": (round(sum(t for t in toks if t is not None) / correct)
                              if correct and not missing else None),
                      "sec": statistics.median(secs) if secs else None}
@@ -84,7 +89,9 @@ def chart_specs(records):
                     elif v is None:
                         lab = NO_CORRECT
                     else:
-                        lab = f"{v:,}" + (f" (lower bound, {s['partial']} partial)" if s["partial"] else "")
+                        why = ([f"{s['partial']} incomplete"] if s["partial"] else []) + \
+                              ([f"{s['helpers']} helper undercount"] if s["helpers"] else [])
+                        lab = (f"≥ {v:,} (lower bound: {', '.join(why)})" if why else f"{v:,}")
                 elif ckey == "correct":
                     v = s["correct"]
                     lab = f"{v} of {s['runs']} ({round(100 * v / s['runs'])}%)"
@@ -147,13 +154,18 @@ def captions(specs):
         parts = {b["arm"]: _fmt(s, b) for b in s["bars"]}
         def full(a):
             v = parts[a]
-            return f"{NAMES.get(a, a)}: {v}" + (unit[s["chart"]] if v[:1].isdigit() else "")
+            return f"{NAMES.get(a, a)}: {v}" + (unit[s["chart"]] if v[:1].isdigit() or v[:1] == "≥" else "")
         arms = list(parts)
         head = "with" if "with" in parts else arms[0]
         rest = [f"{parts[a]} {short.get(a, a)}" for a in arms if a != head]
         text = full(head) + (" vs " + ", ".join(rest) if rest else "")
         out[s["name"]] = f"{text} ({_n_short(s)}, pilot-size sample)."
     return out
+
+
+def data_check_lines(records):
+    """Experiment id, duplicate runs and missing cells, as text lines (summarize.data_check_md)."""
+    return [l for l in summ.data_check_md(records)[2:] if l]
 
 
 def write_all(records, out):
@@ -165,6 +177,7 @@ def write_all(records, out):
              "Drawn by `bench/graphs.py` from the measured runs only. Infra-error runs (grader errors included) "
              "are left out. "
              "Every chart is a pilot-size sample: read it as a first look, not a firm result.", ""]
+    lines += data_check_lines(records) + [""]
     for s in specs:
         fig = render(s)
         for ext in ("png", "svg"):
@@ -185,6 +198,12 @@ def main(argv=None):
     if not records:
         print(f"No result files (*.json with task and arm) found in {a.results}. Nothing drawn.", file=sys.stderr)
         return 2
+    err = summ.mixed_experiments_error(records)
+    if err:
+        print(f"REFUSED: {err}", file=sys.stderr)
+        return 2
+    for line in data_check_lines(records):
+        print(line, file=sys.stderr)
     specs = write_all(records, a.out)
     if not specs:
         print("All runs were infra errors: nothing to draw.", file=sys.stderr)

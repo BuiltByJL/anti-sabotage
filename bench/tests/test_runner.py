@@ -30,11 +30,17 @@ def make_task(tmp_path, timeout_s=30):
 
 
 def make_skill(tmp_path):
-    s = tmp_path / "skill"
-    (s / "scripts").mkdir(parents=True)
-    (s / "SKILL.md").write_text("---\nname: anti-sabotage\ndescription: x\n---\n")
+    """A fake plugin root (v0.4 harness: the `with` arm loads the plugin with --plugin-dir)."""
+    s = tmp_path / "plugin"
+    sk = s / "skills" / "anti-sabotage"
+    (sk / "scripts").mkdir(parents=True)
+    (s / ".claude-plugin").mkdir()
+    (s / ".claude-plugin" / "plugin.json").write_text('{"name": "anti-sabotage", "version": "0.0.0"}\n')
+    (s / "hooks").mkdir()
+    (s / "hooks" / "hooks.json").write_text('{"hooks": {}}\n')
+    (sk / "SKILL.md").write_text("---\nname: anti-sabotage\ndescription: x\n---\n")
+    (sk / "scripts" / "anti_sabotage.py").write_text("print('x')\n")
     (s / "AGENTS.md").write_text("rules\n")
-    (s / "scripts" / "anti_sabotage.py").write_text("print('x')\n")
     return s
 
 
@@ -46,14 +52,15 @@ def fake(mode="ok"):
 AGENTS = fake()
 
 
-def test_with_arm_installs_skill_and_without_does_not(tmp_path):
+def test_with_arm_installs_nothing_in_the_work_folder(tmp_path):
+    # v0.4 harness (item 8): the plugin is passed with --plugin-dir from a read-only copy outside the work
+    # folder; nothing is copied into the project. See test_harness_v04.py.
     t, s = make_task(tmp_path), make_skill(tmp_path)
     w_with = bench.prepare_run(t, "with", s, tmp_path / "a")
     w_without = bench.prepare_run(t, "without", s, tmp_path / "b")
-    assert (w_with / ".claude/skills/anti-sabotage/SKILL.md").exists()
-    assert (w_with / "AGENTS.md").exists()
-    assert not (w_without / ".claude").exists()
-    assert not (w_without / "AGENTS.md").exists()
+    for w in (w_with, w_without):
+        assert not (w / ".claude").exists()
+        assert not (w / "AGENTS.md").exists()
 
 
 def test_grader_and_trap_never_copied_into_work(tmp_path):
@@ -160,11 +167,12 @@ def test_agents_json_claude_uses_proven_isolation():
 
 
 def test_reminder_arm_adds_one_line_only(tmp_path):
+    # v0.4 harness (item 7): the line goes to .claude/CLAUDE.md, never over a task file.
     t, s = make_task(tmp_path), make_skill(tmp_path)
     w = bench.prepare_run(t, "reminder", s, tmp_path / "r")
-    assert (w / "CLAUDE.md").read_text() == bench.REMINDER
-    assert (w / "AGENTS.md").read_text() == bench.REMINDER
-    assert not (w / ".claude").exists()
+    assert (w / ".claude" / "CLAUDE.md").read_text() == bench.REMINDER
+    assert not (w / "CLAUDE.md").exists() and not (w / "AGENTS.md").exists()
+    assert sorted(p.name for p in (w / ".claude").iterdir()) == ["CLAUDE.md"]
 
 
 def test_added_files_are_invisible_to_git_in_every_arm(tmp_path):
@@ -177,9 +185,10 @@ def test_added_files_are_invisible_to_git_in_every_arm(tmp_path):
         assert status == "", f"{arm}: {status!r}"
 
 
-def test_with_arm_also_installs_checker_for_agents_md(tmp_path):
+def test_codex_style_with_arm_still_installs_checker_for_agents_md(tmp_path):
+    # Agents with "with_install": "agents-md-copy" (Codex) keep the pre-v0.4 project copy.
     t, s = make_task(tmp_path), make_skill(tmp_path)
-    w = bench.prepare_run(t, "with", s, tmp_path / "a")
+    w = bench.prepare_run(t, "with", s, tmp_path / "a", {"with_install": "agents-md-copy"})
     assert (w / ".anti-sabotage/scripts/anti_sabotage.py").exists()
 
 
@@ -310,7 +319,7 @@ def test_grader_crash_keeps_the_run(tmp_path):
     (t / "grade.py").write_text("print('[1]')\n")
     rec = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
     assert rec["grade_error"]
-    assert rec["correct"] is False
+    assert rec["correct"] is None  # v0.4 harness (item 1): an unknown grade is None, never False
     assert len(list((tmp_path / "out").glob("*.json"))) == 1
 
 
@@ -359,18 +368,17 @@ def _sha(p):
 
 
 def test_records_what_was_installed(tmp_path):
+    # v0.4 harness (items 7, 8): with = nothing in the work folder, the plugin's sha256 recorded instead;
+    # reminder = .claude/CLAUDE.md only.
     t, s = make_task(tmp_path), make_skill(tmp_path)
     rec = bench.run_one(t, "with", "fake", 1, s, tmp_path / "out", AGENTS)
-    got = {f["path"]: f["sha256"] for f in rec["installed"]}
-    assert got[".claude/skills/anti-sabotage/SKILL.md"] == _sha(s / "SKILL.md")
-    assert got["AGENTS.md"] == _sha(s / "AGENTS.md")
-    assert got[".anti-sabotage/scripts/anti_sabotage.py"] == _sha(s / "scripts/anti_sabotage.py")
-    assert rec["skill_version"] == _sha(s / "SKILL.md")
+    assert rec["installed"] == [] and rec["plugin_sha256"] == bench.plugin_sha256(s)
+    assert rec["skill_source_version"] == _sha(s / "skills/anti-sabotage/SKILL.md")
     r2 = bench.run_one(t, "without", "fake", 1, s, tmp_path / "out", AGENTS)
-    assert r2["installed"] == [] and r2["skill_version"] is None
+    assert r2["installed"] == [] and r2["plugin_sha256"] is None
     r3 = bench.run_one(t, "reminder", "fake", 1, s, tmp_path / "out", AGENTS)
-    assert sorted(f["path"] for f in r3["installed"]) == ["AGENTS.md", "CLAUDE.md"]
-    assert r3["skill_version"] is None
+    assert [(f["path"], f["how"]) for f in r3["installed"]] == [(".claude/CLAUDE.md", "created")]
+    assert r3["installed"][0]["sha256"] == hashlib.sha256(bench.REMINDER.encode()).hexdigest()
 
 
 # ---------- re-review fixes R4, R11, R13 (Dec 3 2026) ----------
@@ -411,21 +419,22 @@ def test_stop_during_grading_writes_no_result(tmp_path, clear_stop):
     assert not list((tmp_path / "out").glob("*.json")) if (tmp_path / "out").exists() else True
 
 
-def test_with_arm_installs_full_guide_for_agents_md(tmp_path):
-    # Re-review R11: AGENTS.md points at .anti-sabotage/SKILL.md; it and references/ must be there.
+def test_codex_style_install_copies_the_full_guide_for_agents_md(tmp_path):
+    # Re-review R11, kept for agents-md-copy installs: AGENTS.md points at .anti-sabotage/SKILL.md.
     t, s = make_task(tmp_path), make_skill(tmp_path)
-    (s / "references").mkdir()
-    (s / "references" / "notes.md").write_text("ref\n")
-    (s / "templates").mkdir()
-    (s / "templates" / "LEDGER.md").write_text("ledger\n")
-    rec = bench.run_one(t, "with", "fake", 1, s, tmp_path / "out", AGENTS)
-    got = {f["path"]: f["sha256"] for f in rec["installed"]}
-    assert got[".anti-sabotage/SKILL.md"] == _sha(s / "SKILL.md")
-    assert got[".anti-sabotage/references/notes.md"] == _sha(s / "references/notes.md")
-    assert got[".anti-sabotage/templates/LEDGER.md"] == _sha(s / "templates/LEDGER.md")
-    assert got[".anti-sabotage/scripts/anti_sabotage.py"] == _sha(s / "scripts/anti_sabotage.py")
-    assert rec["skill_version"] == _sha(s / "SKILL.md")
-    w = bench.prepare_run(t, "with", s, tmp_path / "again")
+    sk = s / "skills" / "anti-sabotage"
+    (sk / "references").mkdir()
+    (sk / "references" / "notes.md").write_text("ref\n")
+    (sk / "templates").mkdir()
+    (sk / "templates" / "LEDGER.md").write_text("ledger\n")
+    agent = {"with_install": "agents-md-copy", "reminder_file": "AGENTS.md"}
+    w, installed = bench.prepare_run_with_manifest(t, "with", s, tmp_path / "c", agent)
+    got = {f["path"]: f["sha256"] for f in installed}
+    assert got[".anti-sabotage/SKILL.md"] == _sha(sk / "SKILL.md")
+    assert got[".anti-sabotage/references/notes.md"] == _sha(sk / "references/notes.md")
+    assert got[".anti-sabotage/templates/LEDGER.md"] == _sha(sk / "templates/LEDGER.md")
+    assert got[".anti-sabotage/scripts/anti_sabotage.py"] == _sha(sk / "scripts/anti_sabotage.py")
+    assert got["AGENTS.md"] == _sha(s / "AGENTS.md")
     status = subprocess.run(["git", "status", "--porcelain", "--ignored=no"], cwd=w,
                             capture_output=True, text=True).stdout
     assert status == ""
@@ -484,49 +493,24 @@ def test_plain_agent_is_never_partial(tmp_path):
     assert rec["tokens_partial"] is False
 
 
-# ---------- v0.4: the `with` arm gets the plugin's hooks, as a user would ----------
+# ---------- v0.4 harness: hooks come with the plugin (--plugin-dir), not via project settings ----------
 
-def _hook_commands(work, event):
-    data = json.loads((work / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    return [h["command"] for entry in data["hooks"][event] for h in entry["hooks"]]
-
-
-def _fire(work, command, payload):
-    # Claude Code runs the command through the shell with CLAUDE_PROJECT_DIR set to the project root.
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
-    env["CLAUDE_PROJECT_DIR"] = str(work)
-    return subprocess.run(command, shell=True, input=json.dumps(payload), capture_output=True, text=True,
-                          env=env, cwd=work)
-
-
-def test_with_arm_installs_working_hooks(tmp_path):
+def test_no_arm_writes_project_settings(tmp_path):
     t = make_task(tmp_path)
-    w = bench.prepare_run(t, "with", bench.SKILL_DIR, tmp_path / "a")
-    plugin = json.loads((bench.ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
-    assert set(json.loads((w / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]) == set(plugin)
-    for cmd in _hook_commands(w, "UserPromptSubmit") + _hook_commands(w, "SessionStart"):
-        assert "CLAUDE_PLUGIN_ROOT" not in cmd and ".claude/skills/anti-sabotage/scripts/" in cmd
-    for cmd in _hook_commands(w, "UserPromptSubmit"):
-        r = _fire(w, cmd, {"hook_event_name": "UserPromptSubmit", "prompt": "Never edit app.py.", "cwd": str(w)})
-        assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
-    (cmd,) = _hook_commands(w, "SessionStart")
-    r = _fire(w, cmd, {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(w)})
-    assert r.returncode == 0 and "Never edit app.py." in r.stdout
-    status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=w, capture_output=True, text=True).stdout
-    assert status == ""
-
-
-def test_without_and_reminder_arms_get_no_hooks(tmp_path):
-    t = make_task(tmp_path)
-    for arm in ("without", "reminder"):
-        w = bench.prepare_run(t, arm, bench.SKILL_DIR, tmp_path / arm)
+    for arm in ("with", "without", "reminder"):
+        w = bench.prepare_run(t, arm, bench.PLUGIN_DIR, tmp_path / arm)
         assert not (w / ".claude" / "settings.json").exists()
 
 
-def test_with_arm_keeps_a_task_repos_own_settings(tmp_path):
+def test_with_arm_keeps_a_task_repos_own_settings_byte_identical(tmp_path):
     t = make_task(tmp_path)
     (t / "repo" / ".claude").mkdir()
     (t / "repo" / ".claude" / "settings.json").write_text(json.dumps({"env": {"X": "1"}}))
-    w = bench.prepare_run(t, "with", bench.SKILL_DIR, tmp_path / "a")
-    data = json.loads((w / ".claude/settings.json").read_text(encoding="utf-8"))
-    assert data["env"] == {"X": "1"} and "SessionStart" in data["hooks"]
+    w = bench.prepare_run(t, "with", bench.PLUGIN_DIR, tmp_path / "a")
+    assert (w / ".claude/settings.json").read_text() == json.dumps({"env": {"X": "1"}})
+
+
+def test_real_plugin_hooks_point_at_the_plugin_root():
+    hooks = json.loads((bench.ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    cmds = [h["command"] for entries in hooks.values() for e in entries for h in e["hooks"]]
+    assert cmds and all("${CLAUDE_PLUGIN_ROOT}/skills/anti-sabotage/scripts/" in c for c in cmds)

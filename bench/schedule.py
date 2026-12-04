@@ -6,6 +6,8 @@
       --tool claude --reps 1 --out bench/results
 
 Existing results are skipped, never re-run or overwritten (use run.py --force for one run).
+The batch refuses an --out folder that holds results of another experiment (bench/run.py experiment()),
+and one tool per --out folder. Each result records its plan position and the concurrency (result "schedule").
 If any run hits the agent's usage limit, the batch stops (live runs are killed, they write no result)
 and exits 3; re-run the same command after the reset to continue.
 """
@@ -23,39 +25,52 @@ import run as bench  # noqa: E402
 PREREG_SEED = 20261203
 
 
-def schedule(tasks, arms, tools_runs, seed):
-    """Return [(task, tool, arm, rep), ...]: every combination once, deterministic for the seed.
+def schedule_with_positions(tasks, arms, tools_runs, seed):
+    """Return the plan as dicts {task, tool, arm, rep, plan_index, block_position}: every combination once,
+    deterministic for the seed.
 
-    tools_runs maps tool -> number of reps. Each (task, tool, rep) is a block holding every arm in a
-    shuffled order; blocks are shuffled, then laid out so no two neighbours share task, tool and arm.
-    """
+    tools_runs maps tool -> number of reps. Each (task, tool, rep) is a block holding every arm. The arm
+    order inside blocks comes from a Latin square (the rotations of a seeded shuffle of the arms), assigned
+    by rotation over reps and tasks, so each arm goes first equally often (exactly once per task when reps
+    = number of arms; within one of each other otherwise). Blocks are shuffled, then laid out so no two
+    neighbours share task, tool and arm; only when that is impossible is a block's order rotated."""
     rng = random.Random(seed)
     blocks = []
+    k = len(arms)
     for tool in sorted(tools_runs):
+        first = list(arms)
+        rng.shuffle(first)
+        square = [first[i:] + first[:i] for i in range(k)]
+        task_order = list(tasks)
+        rng.shuffle(task_order)
+        offset = {task: i for i, task in enumerate(task_order)}
         for rep in range(1, tools_runs[tool] + 1):
             for task in tasks:
-                order = list(arms)
-                rng.shuffle(order)
-                blocks.append((task, tool, rep, order))
+                blocks.append((task, tool, rep, list(square[(offset[task] + rep - 1) % k])))
     rng.shuffle(blocks)
     plan = []
     while blocks:
-        last = plan[-1][:3] if plan else None
-        for i, (task, tool, rep, order) in enumerate(blocks):
-            if last is None or (task, tool) != last[:2]:
-                break
-            # same task and tool: rotate the arms so the first one differs from the last placed
-            for k in range(len(order)):
-                if order[k] != last[2]:
-                    order[:] = order[k:] + order[:k]
+        last = (plan[-1]["task"], plan[-1]["tool"], plan[-1]["arm"]) if plan else None
+        pick = next((i for i, (task, tool, rep, order) in enumerate(blocks)
+                     if last is None or (task, tool) != last[:2] or order[0] != last[2]), None)
+        if pick is None:  # unavoidable (e.g. one task left): rotate so the first arm differs, if it can
+            pick = 0
+            order = blocks[0][3]
+            for j in range(len(order)):
+                if order[j] != last[2]:
+                    order[:] = order[j:] + order[:j]
                     break
-            if order[0] != last[2]:
-                break
-        else:
-            i = 0  # unavoidable (e.g. one arm, one task); keep going
-        task, tool, rep, order = blocks.pop(i)
-        plan.extend((task, tool, arm, rep) for arm in order)
+        task, tool, rep, order = blocks.pop(pick)
+        for pos, arm in enumerate(order, 1):
+            plan.append({"task": task, "tool": tool, "arm": arm, "rep": rep,
+                         "plan_index": len(plan) + 1, "block_position": pos})
     return plan
+
+
+def schedule(tasks, arms, tools_runs, seed):
+    """Return [(task, tool, arm, rep), ...] in plan order (see schedule_with_positions)."""
+    return [(p["task"], p["tool"], p["arm"], p["rep"])
+            for p in schedule_with_positions(tasks, arms, tools_runs, seed)]
 
 
 def _csv(s):
@@ -85,7 +100,8 @@ def main(argv=None):
     p.add_argument("--parallel", type=int, default=1, help="at most this many runs at once")
     p.add_argument("--out", default=str(bench.BENCH / "results"))
     p.add_argument("--tasks-dir", default=str(bench.BENCH / "tasks"))
-    p.add_argument("--skill-dir", default=str(bench.SKILL_DIR))
+    p.add_argument("--plugin-dir", "--skill-dir", dest="plugin_dir", default=str(bench.PLUGIN_DIR),
+                   help="plugin root (.claude-plugin/, skills/, hooks/); default: this repo")
     p.add_argument("--agents", default=str(bench.BENCH / "agents.json"))
     a = p.parse_args(argv)
     arms = _csv(a.arms)
@@ -95,7 +111,8 @@ def main(argv=None):
     tools = _csv(a.tool)
     task_dirs = {bench.find_task(Path(a.tasks_dir), pre).name: bench.find_task(Path(a.tasks_dir), pre)
                  for pre in _csv(a.tasks)}
-    plan = schedule(list(task_dirs), arms, {t: a.reps for t in tools}, a.seed)
+    positions = schedule_with_positions(list(task_dirs), arms, {t: a.reps for t in tools}, a.seed)
+    plan = [(x["task"], x["tool"], x["arm"], x["rep"]) for x in positions]
     out = Path(a.out)
     if a.print:
         print(f"# {len(plan)} runs, seed {a.seed}")
@@ -105,6 +122,21 @@ def main(argv=None):
         return 0
 
     agents = bench.load_agents(Path(a.agents), tools)
+    if len(tools) > 1:
+        print("One tool per --out folder: the experiment id covers the agent's command and model, and results "
+              "of different experiments are never mixed. Run each tool with its own --out.", file=sys.stderr)
+        return 2
+    task_parents = {d.parent for d in task_dirs.values()}
+    try:
+        for parent in task_parents:
+            eid, _ = bench.experiment(Path(a.plugin_dir), parent, agents, tools[0])
+            bench.check_out_dir(out, eid)
+    except (bench.ExperimentMismatch, ValueError) as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+    where = {(x["task"], x["tool"], x["arm"], x["rep"]): x for x in positions}
+    info = {key: {"plan_index": x["plan_index"], "plan_size": len(plan), "block_position": x["block_position"],
+                  "seed": a.seed, "parallel": max(1, a.parallel)} for key, x in where.items()}
     todo = [x for x in plan if not (out / bench.result_name(x[0], x[1], x[2], x[3])).exists()]
     print(f"{len(plan)} planned, {len(plan) - len(todo)} already done, running {len(todo)} "
           f"with at most {a.parallel} at once", flush=True)
@@ -114,8 +146,9 @@ def main(argv=None):
     limited = None
     pool = ThreadPoolExecutor(max_workers=max(1, a.parallel))
     try:
-        futs = {pool.submit(bench.run_one, task_dirs[task], arm, tool, rep, Path(a.skill_dir), out,
-                            agents): (task, tool, arm, rep) for task, tool, arm, rep in todo}
+        futs = {pool.submit(bench.run_one, task_dirs[task], arm, tool, rep, Path(a.plugin_dir), out,
+                            agents, schedule_info=info[(task, tool, arm, rep)]): (task, tool, arm, rep)
+                for task, tool, arm, rep in todo}
         pending = set(futs)
         while pending and limited is None:
             done, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
