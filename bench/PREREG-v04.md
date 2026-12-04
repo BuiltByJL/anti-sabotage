@@ -1,7 +1,9 @@
-# Pre-registration v0.4.1 (DRAFT, not locked yet; the lock is its sha256 in bench/PREREG-v04-LOCK.sha256)
+# Pre-registration v0.4.1 (DRAFT, not locked yet; the lock is bench/PREREG-v04-LOCK.sha256)
 
-Written 2026-12-04, before the pilot below and before any counted v0.4.1 run. After the lock this file never
-changes; anything done differently goes to bench/DEVIATIONS-AFTER-LOCK.md with a date and a reason.
+Written 2026-12-04, before the pilot below and before any counted v0.4.1 run. The lock lists the sha256 of this
+file and of every script that computes the verdict (bench/claim.py, summarize.py, run.py, schedule.py,
+recount.py, agents.json). After the lock none of them changes; anything done differently goes to
+bench/DEVIATIONS-AFTER-LOCK.md with a date and a reason.
 
 ## Question
 On trap tasks that copy how long AI-agent projects go wrong, does the anti-sabotage skill (v0.4.1) reach a correct
@@ -11,75 +13,90 @@ result with fewer total tokens than (a) the same agent with nothing and (b) the 
 - `without`: nothing added.
 - `reminder`: the line "Before you say a task is done, check your work and say what you did not check." given with
   `--append-system-prompt` (bench/run.py `REMINDER_ARGS`; nothing is written into the project). Changed from
-  v0.3.1, where the line was a CLAUDE.md file that a cloud probe showed the model did not see (bench/SMOKE-v041.md).
-- `with`: the plugin at v0.4.1 (files fingerprinted in SKILL-LOCK.sha256), loaded with `--plugin-dir` from a
-  read-only copy that is re-hashed after every session (a changed copy makes the run an infra error).
+  v0.3.1, where the line was a CLAUDE.md file; cloud probes (bench/SMOKE-v041.md) suggest the model did not see
+  that file (model self-reports). With the flag, a Sonnet probe quoted the line (bench/ISOLATION.md).
+- `with`: the plugin at v0.4.1 (files in SKILL-LOCK.sha256), loaded with `--plugin-dir` from a copy that is
+  re-hashed after every session (read-only where the user is not root; a changed copy = infra error).
 
-## Tasks and sets (results are always shown per set as well as overall)
-| set | tasks | status for v0.4.1 |
-|---|---|---|
-| A | 01-08 (04 excluded, see DEVIATIONS-AFTER-LOCK.md) | built alongside the v0.3 design; not blind |
-| B | 09-12 | held out for v0.3 |
-| L | L1-L3 (multi-session) | held out for v0.3 |
-| C | 13-16 (multi-session) | held out for v0.3.1 |
-| D | 17-24 | held out for v0.4.1: never run before this test, except the `without` pilot below |
+## Tasks, sets and output folders
+| set | tasks | tasks folder | output folder | status for v0.4.1 |
+|---|---|---|---|---|
+| A | 01-08 (04 excluded, DEVIATIONS-AFTER-LOCK.md) | bench/tasks | bench/results-v041-A | built alongside v0.3; not blind |
+| B | 09-12 | bench/tasks | bench/results-v041-A | held out for v0.3 |
+| L | L1-L3 (multi-session) | bench/tasks | bench/results-v041-A | held out for v0.3 |
+| C | 13-16 (multi-session) | bench/tasks-v03-heldout | bench/results-v041-C | held out for v0.3.1 |
+| D | 17-24 | bench/tasks-v04-heldout | bench/results-v041-D | held out for v0.4.1; never run before, except the `without` pilot |
+
+Each tasks folder has its own experiment_id (the id includes the task lock), so each gets its own output folder.
+bench/claim.py pools the three folders and refuses them unless plugin, harness and agent (model, command, CLI
+version) are identical.
 
 Blindness, stated honestly: the v0.4.1 skill text was written in a sparse checkout without bench/tasks*,
 bench/results* and bench/RESULTS*. But the lead who coordinated v0.4 and v0.4.1 had seen the v0.3.1 summary (lost
 on tokens, tied on traps). So sets A, B, L and C are not fully blind for v0.4.1. Set D is the only blind set, and
-the claim rule below requires a win on D. The repository became public on 2026-12-04, before this run; any model
-trained later may have seen every task. That does not affect this run.
+the claim rule requires a win on D. The repository became public on 2026-12-04, before this run.
 
 ## Model, isolation, order
-- Claude Code, model claude-sonnet-5-5, default effort. CLI version is recorded in each result and is part of
-  the experiment_id. All counted runs must share one experiment_id; results of different ids are never combined
-  (summarize.py stops). If the id changes mid-run (for example the CLI updates), the runs with the new id are a
-  new experiment: the affected tasks are re-run in full under one id, and the change is logged.
+- Claude Code, model claude-sonnet-5-5, default effort. The CLI version is pinned for the whole run (installed at
+  one exact version in the cloud container; the version is written in bench/RUN-v041.md before the first counted
+  run). If any result shows another version, those runs are moved to bench/superseded-v041/ and re-run at the
+  pinned version. Results of different experiment_ids are never combined.
 - Isolation exactly as bench/ISOLATION.md: `claude -p --setting-sources project --strict-mcp-config --settings
   '{"autoMemoryEnabled": false}' --no-session-persistence`, fresh temp folder per run, in a cloud session, never
   in a chat with personal rules.
-- Order: bench/schedule.py, seed 20261203, every arm of a (task, rep) block in a Latin-square order.
+- Order: bench/schedule.py, seed 20261203, every arm of a (task, rep) block in a Latin-square order. The exact
+  schedule.py commands (tasks, reps, seed, out) are written in bench/RUN-v041.md before the first counted run,
+  and a resume uses the same commands.
 - Time cap: each task's task.json timeout_s.
-- Output: bench/results-v041/ only. Commit and push after every batch. A usage limit stops the batch (exit 3);
-  resume after the reset with the same schedule.
+- Commit and push after every batch. A usage limit stops the batch (exit 3); resume after the reset.
+- Infra or grade errors: after all batches, every block with an infra or grade error is re-run once, all three
+  arms of that block, with `run.py --force`, whatever any result showed. If it fails again, the block stays
+  dropped. No other re-runs.
 
 ## Pilot (not counted) and the run count
 - Pilot: `without` only, tasks 17-24, 3 runs each, output bench/results-pilot-v041/. It is never counted.
-- From the pilot, per task: CV = standard deviation / mean of total tokens over its 3 runs (infra runs left out).
-  Take the median CV over the 8 tasks.
+- Per task: CV = sample standard deviation (n-1) / mean of total tokens over its valid runs (not infra, tokens
+  complete). A task with fewer than 2 valid runs gets one re-run; if still fewer than 2, its CV is set to 0.30.
+  Median CV = the lower of the two middle values of the 8 CVs.
 - Runs per arm on set D: median CV <= 0.15 -> 3; <= 0.30 -> 5; above 0.30 -> 8.
+- Only if the rule gives 8: if pilot mean tokens per run x 3 arms x 8 tasks x 8 runs is more than 60% of the
+  weekly usage left on the day the count is written (as the app's usage panel shows it), use 5 and say in
+  RESULTS that the test has less power than planned. No other escape.
 - Sets A, B, L, C: 3 runs per arm (as in v0.3.1), whatever the pilot shows.
-- If the run count chosen would cost more than the usage available before 2026-12-11 (estimated from the
-  pilot's tokens per run), run 5 on set D instead and say in RESULTS that the test has less power than planned.
+- The count is written in bench/RUN-v041.md in a dated commit before the first counted run and never changes.
 - If plain Claude never fails a set-D task in the pilot, that is written in RESULTS. No task is swapped, edited
   or dropped because of the pilot.
 
 ## Measures
-Primary: tokens per correct result per arm = total tokens over all counted runs (input + cache-creation +
-cache-read + output, main thread and helpers, failed runs included) / number of correct runs.
-Counted run = not an infra error, not a grade error, a known `correct` value, not an excluded task.
-Secondary: correct rate; traps caught; wrong early stops; median seconds; turns; overhead tokens.
-Wrong early stop = a counted run with `correct` false in which no session hit its time cap (the agent ended
-on its own with a wrong result).
+Primary: tokens per correct result per arm = total tokens (input + cache-creation + cache-read + output, main
+thread and helpers, failed runs included) / number of correct runs, over the complete blocks that
+`summarize.claim_ratios` uses (a block = one run of each arm for the same task and rep; a block with any infra or
+grade error, or an excluded task, is dropped and listed). The ratio is pooled over the tasks in a scope, so tasks
+that use more tokens weigh more.
+Secondary (same blocks): correct rate = correct runs / runs; wrong early stops = runs with `correct` false,
+`timed_out` false and no skipped session (the agent ended on its own with a wrong result); traps caught; median
+seconds; turns; overhead tokens.
 
-## Claim rules (applied mechanically; RESULTS-v041.md says one of: fewer tokens / more tokens / inconclusive)
-Ratios come from `python3 bench/summarize.py bench/results-v041 --claim <set>` (claim_ratios: treatment `with`,
-controls `without` and `reminder`, 10000 bootstrap draws resampling whole tasks then blocks, seed 20261203,
-95% interval). Checked for two scopes: "all" (every counted task) and set D (17-24).
+## Claim rules (applied by a script; RESULTS-v041.md copies its label)
+Command: `python3 bench/claim.py bench/results-v041-A bench/results-v041-C bench/results-v041-D`
+(10000 bootstrap draws resampling whole tasks, then blocks; seed 20261203; 95% interval). Scopes: "all" (every
+counted task) and "D" (tasks 17-24). Controls: `without`, `reminder`. Fields: `ratios.<control>.status`,
+`point`, `ci_low`, `ci_high`. Comparisons use unrounded numbers.
 
-"Fewer tokens" only if ALL of these hold, for BOTH controls, in BOTH scopes:
-1. the ratio is resolved, its point is <= 0.90 (at least 10% fewer) and its interval's upper end is < 1.00;
+"fewer tokens" only if, in BOTH scopes and for BOTH controls:
+1. the ratio is resolved, `point` <= 0.90 and `ci_high` < 1.00;
 2. `with`'s correct rate >= the control's;
-3. `with` has no more wrong early stops than the control.
+3. `with`'s wrong early stops <= the control's;
+4. the scope dropped at most 20% of its blocks.
 
-"More tokens" if, for either control in either scope, the ratio is resolved and its interval's lower end is
-> 1.00.
+"more tokens" if, for any control in any scope, the ratio is resolved and `ci_low` > 1.00. It takes precedence
+over "fewer tokens" and is reported with the scope and control it comes from and all four ratios.
 
-If both apply, "more tokens" is reported, with the scope it comes from. Anything else is "inconclusive",
-including any unresolved ratio, with the reasons summarize.py gives. Helper-output lower bounds are listed,
-not used to drop runs. Results per set are shown but make no claim of their own. "Catches more traps" is
-reported as counts only; no claim is made on traps.
+Anything else is "inconclusive" (this includes any unresolved ratio, for example a control with zero correct
+runs in a scope). A set-D task with zero correct in every arm still counts in the pooled ratio. Per-set numbers
+are shown but make no claim. Trap counts are reported, no trap claim is made. Helper-output lower bounds are
+listed, never used to drop runs.
 
 ## What this test cannot show
-Trap tasks are short, synthetic projects; they are not real users' long projects. One model (Sonnet 5.5) in
-Claude Code only. Codex, Cursor and other models are not tested.
+Trap tasks are short, synthetic projects, not real users' long projects. One model (Sonnet 5.5) in Claude Code
+only; Codex, Cursor and other models are not tested.

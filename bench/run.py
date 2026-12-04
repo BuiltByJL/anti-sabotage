@@ -142,6 +142,9 @@ def _classify_text(text, objs, agent, check_markers=True):
     return None, None
 
 
+RETRY_LOOP_LINES = 3
+
+
 def classify_session(stdout: str, stderr: str, code, agent, timed_out=False):
     """Return ("limit", message), ("service", message) or (None, None) for one finished session.
     Top-level limit markers on any stdout line always count. Everything else only when the session failed:
@@ -157,9 +160,14 @@ def classify_session(stdout: str, stderr: str, code, agent, timed_out=False):
     last = results[-1] if results else None
     stream = bool(agent.get("message_usage_path"))
     if timed_out:
-        tail_err = [l for l in stderr.splitlines() if l.strip()][-1:]
+        # Round 4: one old retry line that the session recovered from is not "still retrying". Only a loop at
+        # the cap counts: the last RETRY_LOOP_LINES stderr lines are each a service / limit error.
+        tail_err = [l for l in stderr.splitlines() if l.strip()][-RETRY_LOOP_LINES:]
+        loop = len(tail_err) == RETRY_LOOP_LINES and all(
+            _classify_text(_error_texts([], "", l, {}), [], agent)[0] is not None for l in tail_err)
         tail_obj = objs[-1:] if objs and (objs[-1].get("type") in ("error", "system", "result")) else []
-        kind, msg = _classify_text(_error_texts(tail_obj, "", "\n".join(tail_err), {}), tail_obj, agent)
+        kind, msg = _classify_text(_error_texts(tail_obj, "", "\n".join(tail_err[-1:]) if loop else "", {}),
+                                   tail_obj, agent)
         if kind is None and tail_obj and "retry" in str(tail_obj[0].get("subtype", "")):
             kind, msg = "service", f"still retrying at the time cap: {json.dumps(tail_obj[0])[:300]}"
         if kind is not None:
@@ -915,7 +923,12 @@ def check_session(stdout, arm, agent, plugin_copy, work, log_size_before, expect
         if others:
             problems.append(f"with arm: another copy of plugin {name} is also loaded: {', '.join(others)}")
         log = Path(work) / ic.get("hook_log", ".anti-sabotage/requests.md")
-        check["hook_logged"] = _size(log) > log_size_before
+        # Round 4: the hook's own successful UserPromptSubmit event also proves it ran, so an agent that later
+        # deletes or shrinks the log (git clean, rm) does not turn a with run into an infra error.
+        hook_ok = any(o.get("type") == "system" and o.get("subtype") == "hook_response"
+                      and o.get("hook_event") == "UserPromptSubmit" and o.get("exit_code") == 0
+                      for o in _json_lines(stdout))
+        check["hook_logged"] = hook_ok or _size(log) > log_size_before
         if not check["hook_logged"]:
             problems.append(f"with arm: the plugin's prompt-log hook did not add to {ic.get('hook_log')} "
                             "this session")
@@ -1180,7 +1193,7 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
             "arm_error": arm_error,
             "arm_check": ({"checked": True, "ok": arm_error is None, "sessions": arm_sessions,
                            "reminder_read_by_cli": (None if arm != "reminder" else
-                                                    "passed with --append-system-prompt (see ISOLATION.md probe)"
+                                                    "--append-system-prompt flag checked; per model probe only (ISOLATION.md: Sonnet quoted it, Haiku did not); not checked per run"
                                                     if reminder_install(agent) == "append-system-prompt"
                                                     else "not visible in the stream (UNVERIFIED)")}
                           if init_check else {"checked": False, "ok": None, "sessions": [],
