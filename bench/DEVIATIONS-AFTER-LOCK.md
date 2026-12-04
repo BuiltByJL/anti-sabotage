@@ -55,3 +55,12 @@
   email and commit attribution lines and has a few extra cloud tools. No harness code changed.
 - Locks verified before the counted run: SKILL-LOCK.sha256 (6/6 OK), bench/PREREG-LOCK.sha256 (1/1),
   bench/TASKS-LOCK.sha256 (140/140), bench/TASKS-V03-LOCK.sha256 (197/197), all with sha256sum -c.
+
+## 2026-12-04 (v0.4.1 pilot): harness check results go in a subfolder of the pilot folder
+- PREREG-v04.md "Pilot" says the task-14 harness check goes "in the same pilot folder" (bench/results-pilot-v041/).
+  But task 14 comes from bench/tasks-v03-heldout, so its experiment_id differs from the set-D pilot's (the task
+  lock is part of the id), and run.py `check_out_dir` (run.py:424) refuses an --out folder holding another
+  experiment's results.
+- Done instead: the two harness-check runs went to bench/results-pilot-v041/harness-check-14/. It is inside the
+  pilot folder, but results of the two ids are not mixed (the folder checks and summarize.py read only the top
+  level, `*.json`). No code, lock, task or rule changed. Not counted, not used for the run count.
