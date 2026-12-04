@@ -1,32 +1,33 @@
 ---
 name: anti-sabotage
-description: Use when work spans several sessions, agents or worktrees; when the user states a standing rule (never, always, don't, from now on); before merging, pushing, submitting, publishing or handing off results someone will act on; when a goal, metric, test, scorer or data split is about to change; when a helper reports done; when a number is corrected; when the same error repeats; when a long chat is slipping; at the start of a hackathon or short sprint. Not for single questions, one-off edits, or one quick run of the tests. Always, even when the rest stays unused: re-read the user's standing rules before anything that cannot be undone; run the tests before saying done and say what you did not check; before any push or merge, fetch; if the base moved, integrate and re-test first.
+description: "Use when work spans several sessions, agents or worktrees; when the user states a standing rule (never, always, don't, from now on); before merging, pushing, submitting, publishing or handing off results someone will act on; when a goal, metric, test, scorer or data split is about to change; when a helper reports done; when a number is corrected; when the same error repeats; when a long chat is slipping; at the start of a hackathon or short sprint. Not for single questions, one-off edits, or one quick run of the tests. Always, even when the rest stays unused: re-read the user's standing rules before anything that cannot be undone; run the tests before saying done and say what you did not check; before any push or merge, fetch; if the base moved, integrate and re-test first."
 ---
 
 # anti-sabotage
 
-Goal: a correct result by the shortest path: fewest total tokens, redo counted. Describe what happened, never
-intent.
+Goal: a correct result by the shortest path. Describe what happened, never intent.
 
 ## Core (always on)
 
-1. **Keep the standing rules.** The user's standing rules from earlier messages are shown at session start. They hold until the user changes them. Re-read them before anything that cannot be undone (push, merge, delete, publish); breaking one needs the user's yes first.
-2. **Run the tests before saying done.** Then say what you did not check. Zero tests also exit 0: `check run -- <test command>` fails on 0 tests, no output or a dropped count.
-3. **Stop when answered (trial).** Once the question in the brief is answered and checked, stop and report. More work needs a one-line reason: "my answer would change if X".
+1. **Stop when answered.** Once the question asked is answered and checked, stop and report. More work needs a one-line reason: "my answer would change if X".
+2. **Test before done.** Run the tests before saying done, then say what you did not check.
+3. **Keep the standing rules.** Re-read them before anything that cannot be undone; breaking one needs the user's yes.
 
-Before any push or merge, fetch (`check git`); if the base moved, integrate and re-test first.
+Before any push or merge, fetch; if the base moved, integrate and re-test first.
 
-In Claude Code the plugin's hooks log each user message (`.anti-sabotage/requests.md`) and show the rules
-(`check rules` lists them); nothing to do. A user lifts a rule:
-`check rules drop <number> --user-said "<their words>"`. Add one by hand: `check rules add "<their words>"`.
+## Where the standing rules come from
 
-## The checker
+In Claude Code with the plugin installed (hooks), they save the user's messages to `.anti-sabotage/requests.md`
+and show recent sentences that look like rules at session start (capped). `check rules` lists them all. The pattern
+reads English only and can miss a rule: if one the user gave is not listed, `check rules add "<their words>"`.
+Otherwise (Codex, Cursor, a skill-only install) nothing is captured: at session start run `check rules` yourself
+and add new rules the same way.
+A user lifts a rule: `check rules drop <number> --user-said "<their words>"`.
 
-`check <command>` means `python3 <skill-dir>/scripts/anti_sabotage.py <command>`: Python 3, nothing to install.
-Exit 0 fine, 1 a problem (handle it first), 2 could not check: never a pass. Unchecked is UNVERIFIED; say so.
+## The checker (optional)
 
-## On demand only
-
-Small jobs run no setup. Before a merge, a push to a shared branch, a submit or a publish, at the start of long
-multi-session or multi-agent work, or when the user asks: read `references/on-demand.md` (locks, drift, git race
-check, old/live/new compare, the `done` gate, the reviewer) and `references/when-to-check.md`.
+The checker is optional: use it only when the user asks, or before a merge, push, submit or publish on long work.
+`check <command>` means `python3 <skill-dir>/scripts/anti_sabotage.py <command>` (Python 3, nothing to install).
+Exit 2 means could not check: never a pass. `check run` and `check git` work in any folder with no setup.
+Small jobs run no setup. Setup and the heavier checks (`check init`, locks, drift, compare, the `done` gate, the
+reviewer) are in `references/on-demand.md`: read it only at those same moments.
