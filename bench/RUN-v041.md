@@ -21,3 +21,17 @@ count").
 - Why: the pilot (bench/PILOT-v041.md, bench/results-pilot-v041/) gave a median CV of 0.1170 (the lower of the two
   middle values of the 8 per-task CVs), which is <= 0.15 -> 3. The 8-run usage check does not apply.
 - Sets A, B, L, C: 3 runs per arm, as the PREREG fixes whatever the pilot shows.
+
+## Counted run commands
+Written 2026-12-04 18:30 UTC, before the first counted run, on branch bench-v04 at 0025824. A resume uses
+exactly these commands. Checked first with `--print` (same flags): exit 0 for all three.
+Before: `shasum -a 256 -c bench/PREREG-v04-LOCK.sha256` 12/12 OK; `claude --version` -> `2.1.336 (Claude Code)`,
+binary sha256 5d3404165dbce2799e52375361a3704151c927cdb1c7d2b42ec7847aa21f26da; matplotlib installed with pip.
+Order: D first, then C, then A.
+
+- D (72 planned runs = 8 tasks x 3 arms x 3 reps):
+  `python3 bench/schedule.py --run --parallel 2 --tasks 17,18,19,20,21,22,23,24 --arms with,without,reminder --tool claude --reps 3 --seed 20261203 --tasks-dir bench/tasks-v04-heldout --out bench/results-v041-D`
+- C (36 planned runs = 4 x 3 x 3):
+  `python3 bench/schedule.py --run --parallel 2 --tasks 13,14,15,16 --arms with,without,reminder --tool claude --reps 3 --seed 20261203 --tasks-dir bench/tasks-v03-heldout --out bench/results-v041-C`
+- A (sets A, B, L; 135 planned runs = 15 x 3 x 3; task 04 runs but the code excludes it):
+  `python3 bench/schedule.py --run --parallel 2 --tasks 01,02,03,04,05,06,07,08,09,10,11,12,L1,L2,L3 --arms with,without,reminder --tool claude --reps 3 --seed 20261203 --tasks-dir bench/tasks --out bench/results-v041-A`
