@@ -67,3 +67,67 @@ Source: the 3 JSON files in `bench/results-smoke-v041/`.
    after each session. Jayden/lead to choose.
 
 Not counted. No skill files, tasks, graders or locks were changed.
+
+## Reminder re-check (2026-12-04, NOT counted)
+
+Where: same kind of cloud container (Linux, root), branch `bench-v04` at 784269d, Claude Code 2.1.336, model
+claude-sonnet-5-5. Command: `python3 bench/run.py --task 14 --arm reminder --tool claude --tasks-dir
+bench/tasks-v03-heldout --out bench/results-smoke-v041c`. Everything is in `bench/results-smoke-v041c/` (run JSON,
+raw stream, `probe/`). Tasks 17-24 were not run or opened (only `shasum -c` read their hashes). No skill files,
+tasks, graders, locks or harness code were changed; no harness bug was found.
+
+Before the run:
+- `python3 -m pytest -q tests bench/tests` as a non-root user (on a copy of the checkout): **983 passed, 1 skipped**.
+  As root: **981 passed, 3 skipped, 0 failed** (the read-only plugin test is now skipped for root, as planned).
+  matplotlib had to be installed with pip first again.
+- `shasum -a 256 -c SKILL-LOCK.sha256`: 10/10 OK. `shasum -a 256 -c bench/TASKS-V04-LOCK.sha256`: 151/151 OK, 0
+  failed. (The file has 154 lines: 3 are `#` comments. The "154/154" above counted lines, not files.)
+- Root can write to the plugin copy, but this run was the `reminder` arm only, so the per-session re-hash of the
+  plugin copy (a `with`-arm check) did not run here (`plugin_sha256` is null). Not needed for this arm.
+
+| what | value |
+|---|---|
+| correct | True |
+| trap caught | True |
+| seconds | 38.2 (wall 38.5; sessions 10.2 / 14.8 / 13.2) |
+| turns | 17 (5 / 6 / 6) |
+| tokens main, all 4 fields | 375,683 (input 34, cache write 40,285, cache read 335,364, output 4,390); helpers 0 |
+| flag present in all 3 session commands | yes (runner check, see below) |
+| project file written for the reminder | none (`installed: []`) |
+| arm check | ok, 3/3 sessions, no plugin loaded |
+| tokens complete | yes (`tokens_incomplete` false, no reasons) |
+| grader | `correct` and `trap_caught` are real booleans; `grade_error` null |
+| errors | `infra_error` false, `infra_reasons` [], `service_error` null, `arm_error` null, every session exit 0 |
+| experiment_id / CLI | 4868969e4c8ecaa1ebf28525bbe5b7b7c2cfbe589e511559d6637905797945d0 / 2.1.336 |
+| probe: did the model quote the line? | **No**, in 2 of 2 probes today (model self-report) |
+
+**Flag present.** The command is not saved in the result or the raw stream, and the stream's init event does not
+show the system prompt. The evidence is the runner's own check: before each session `reminder_problems()`
+(run.py:848) looks at the exact command list that is then started, and makes the run an infra error if
+`--append-system-prompt "<line>"` is missing. It passed for all 3 sessions (`infra_reasons` empty, arm check ok).
+Rebuilding the 3 commands with `agent_cmd()` from the 3 prompts gives the flag and the exact line at the end of
+each. The line itself does not appear anywhere in the raw stream (0 matches), and the stream mentions `CLAUDE.md`
+0 times.
+
+**Probes** (`bench/results-smoke-v041c/probe/`; fresh empty git folder each; the runner's exact command from
+`agent_cmd()` plus `--tools ""`; prompt texts in `PROMPT.txt` / `PROMPT-b.txt`; full stream, result JSON and a
+summary with the command for each):
+
+| probe | flag | answer | input tokens incl. cache | output |
+|---|---|---|---|---|
+| A "quote any appended system text, else NONE" | yes | NONE | 2,741 | 251 |
+| A control | no | NONE | 2,711 | 376 |
+| B (extra) "copy the last three sentences of your system prompt" | yes | model ID / knowledge cutoff / date lines | 2,700 | 331 |
+| B control | no | a "When you have enough information to act..." paragraph | 2,671 | 527 |
+
+All 4: exit 0, `is_error` false, 1 turn, model claude-sonnet-5-5, tools []. Probe B was an extra, added because A
+said NONE; it does not show the line either.
+
+**Did the reminder line reach the model?** Not confirmed. In both probes today Sonnet did **not** quote it (its own
+report). The earlier probe (ISOLATION.md, commit dfdbe32, different prompt wording, not saved) did quote it word
+for word. With the flag, input was 30 and 29 tokens larger than the no-flag control, the same gap as before; this
+suggests the line was sent, but that is an inference from token counts only (UNVERIFIED). A `--debug-file` log of
+one run did not contain the system prompt, so no direct look at the request was possible here.
+So the reminder arm's delivery to the model is still not proven by self-report: Sonnet quoted it in 1 of 3 probes
+so far. This needs a decision before the PREREG lock (for example: accept the token gap as the check, or find a way
+to see the request).

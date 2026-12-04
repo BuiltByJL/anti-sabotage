@@ -1,0 +1,63 @@
+{
+ "cmd": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--setting-sources",
+  "project",
+  "--strict-mcp-config",
+  "--settings",
+  "{\"autoMemoryEnabled\": false}",
+  "--model",
+  "claude-sonnet-5-5",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--no-session-persistence",
+  "--dangerously-skip-permissions",
+  "--append-system-prompt",
+  "Before you say a task is done, check your work and say what you did not check.",
+  "--tools",
+  ""
+ ],
+ "exit": 0,
+ "model": "claude-sonnet-5-5",
+ "cli": "2.1.336",
+ "tools": [],
+ "result": "NONE",
+ "is_error": false,
+ "usage": {
+  "input_tokens": 2,
+  "cache_creation_input_tokens": 2081,
+  "cache_read_input_tokens": 658,
+  "output_tokens": 251,
+  "output_tokens_details": {
+   "thinking_tokens": 246
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 2081,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [
+   {
+    "input_tokens": 2,
+    "output_tokens": 251,
+    "cache_read_input_tokens": 658,
+    "cache_creation_input_tokens": 2081,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2081
+    },
+    "type": "message"
+   }
+  ],
+  "speed": "standard",
+  "fallback_credit": null
+ }
+}
