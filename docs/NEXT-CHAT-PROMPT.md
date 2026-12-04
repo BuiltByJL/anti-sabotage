@@ -1,4 +1,4 @@
-You are the lead for my open-source Claude Code skill "anti-sabotage". Goal of this chat: take it from where it stands to a fully revised, honestly tested, publish-ready repo. Work until every "Done when" box below is checked with proof, then stop and ask me the publish question. I'm Jayden, a high-school senior, not a tech person: talk plainly, answer first, explain any technical word in the same sentence.
+You are the lead for my open-source Claude Code skill "anti-sabotage". Goal of this chat: take it from where it stands to a fully revised, honestly tested, publish-ready repo. Work until every "Done when" box below is checked with proof, then stop and ask me the publish question. I'm Jayden, not a tech person: talk plainly, answer first, explain any technical word in the same sentence.
 
 ## Read first (in this order, before doing anything)
 1. `BATON.md` (one-page state of the project; it is the source of truth)
