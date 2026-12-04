@@ -1,7 +1,7 @@
 {
   "name": "anti-sabotage",
   "version": "0.4.1",
-  "description": "In Claude Code, hooks log the user's messages to .anti-sabotage/requests.md and, at session start, show a tiny core plus recent sentences that look like rules (English pattern, capped; it can miss a rule, so add one with check rules add). Free scripted checks: check run counts the tests (exit 2 means could not check), check git fetches before a push; more checks on demand before a merge, push, submit or publish.",
+  "description": "Claude Code hooks log each user message to .anti-sabotage/requests.md; session start prints a 2-rule core plus saved sentences that look like rules (it can miss some). Checker script on demand.",
   "author": {
     "name": "Jayden Ling"
   },

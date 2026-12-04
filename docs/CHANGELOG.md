@@ -2,10 +2,13 @@
 
 ## 0.4.1 (2026-12-03): fixes from the v0.4 reviews
 
-No new features. The always-on text stays short. Not measured: nothing here is claimed to save tokens or to catch
-mistakes; that needs the counted test.
+Mostly fixes, plus some new behaviour listed below (`run` and `git` with no setup, `run --no-count`,
+`init --no-tests`, a mocha count). The always-on text stays short. Not measured: nothing here is claimed to save
+tokens or to catch mistakes; that needs the counted test.
 
 - Session-start text cut to a ~40-word core; rules shown only when saved; checker optional (lower per-turn cost).
+- Descriptions shortened: SKILL.md `description` 784 to 289 characters (loaded every session); plugin
+  descriptions 415 to 193 (Claude Code plugin and marketplace) and 396 to 172 (Codex).
 
 ### Done gate (`check done`)
 - The tests now run from the folder they were set up in (saved as `test_cwd`), not always the project root. State
