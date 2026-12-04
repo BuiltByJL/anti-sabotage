@@ -40,6 +40,13 @@ Instructions: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Progress against its steps
   blind helpers), `../straight-line-bench` (bench-v04), `../sl-v041-frozen` (detached review copy; disposable).
 - GitHub remote now redirects to BuiltByJL/straight-line (pushes work).
 
+## Next session order (lead's decisions; Jayden asked for no more dragging)
+1. Harness round 2: ONLY items 1-4 of the round-2 TODO above (plugin/reminder loaded per run, --no-session-persistence, infra not counted as wrong, unknown tokens never 0). Rest = known limits.
+2. Re-run Codex v0.4.1 review (one round; fix only real false all-clears or honesty issues).
+3. Small text fix by a blind helper: shorten SKILL.md frontmatter description (always loaded, ~784 chars) and plugin manifest descriptions (still say 'tiny core'/'check run'); CHANGELOG 0.4.1 intro says 'No new features'.
+4. Merge v0.4.1 into bench-v04, smoke run (cloud if the Mac CLI is still limited), PREREG-v04 lock, pilot, counted run, results, README, scan, rename, ask 'make it public?'.
+Jayden decisions pending (before step 7 only): name; counted-run usage after pilot gives the real number.
+
 ## Plans added Dec 3 evening (Jayden: "Yes, add both")
 Source: lead's read of github.com/eliseorobles/claude-research-guard (MIT, ~1 week old, 30 stars). Read: its README,
 docs/claude-ml-sabotage-fix.md, both SKILL.md files, ml-sabotage-study/README.md. NOT read: audit.py code, tests, benchmarks.
@@ -56,7 +63,7 @@ docs/claude-ml-sabotage-fix.md, both SKILL.md files, ml-sabotage-study/README.md
   its ML-only code checks. Ideas only, no copied code (MIT would require keeping their copyright notice).
 - **Name question for Jayden before the step-7 rename:** their `do-not-sabotage` is close to `anti-sabotage`, and
   "sabotage" implies intent. Jayden's call.
-- **Also pending Jayden's answer (asked earlier, not yet answered):** narrow v0.4.1 before the counted test (rules shown
+- **DONE (Jayden: "whatever you recommend"):** narrowed v0.4.1 at the v0.4.1 branch tip: core.md 39 words, rules printed only when saved, checker optional; session start 220 chars (~63 tokens) with no rules. Was: narrow v0.4.1 before the counted test (rules shown
   only when they exist, core cut to ~40 words, checker optional), because ~375 tokens re-read every turn could eat most
   of the 10% margin (lead's estimate, UNVERIFIED).
 
