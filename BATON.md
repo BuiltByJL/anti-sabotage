@@ -1,31 +1,44 @@
 # BATON: anti-sabotage skill (Dec 3, 2026, 12:45 PM, by Claude lead session)
 
-## UPDATE Dec 3, ~2 PM (lead session paused: Jayden closed the Mac). READ THIS FIRST.
-Instructions for the next chat: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Step 1 is mostly done; resume it like this:
-- Branch `v0.4.1` pushed at 379de4f (WIP). Worktree `../straight-line-v041` is a SPARSE checkout: bench/, README.md,
-  docs/council, docs/overnight, docs/HANDOFF.md, docs/MORNING-* are hidden on purpose so skill-text helpers can't
-  see tasks or results. Keep it that way for skill edits (`git sparse-checkout list` shows the rules).
-- Done by blind helpers (their own reports, NOT yet checked by the lead): checker fixes (done runs tests from the saved
-  folder, locks checked after tests, zero/skipped tests not a pass, git status failure = could not check, compare
-  all-fail = could not check, accept-base), hook fixes (exclude before write, locks, symlink refusal, 600/700 modes,
-  rule picker, head+tail cuts, tail read, ~400-token cap, prints `skills/anti-sabotage/core.md` first), text fixes
-  (YAML header quoted + real-parser test, core.md new, honest wording, AGENTS.md no small-job setup), bump to 0.4.1,
-  CHANGELOG, SKILL-LOCK refreshed, `claude plugin validate .` passed. Reports: `docs/reviews/2026-12-03-v041-helper-reports.md`.
-- Suite on v0.4.1: 378 passed, 1 failed: `test_readme_says_capture_is_automatic_only_in_claude_code` (fails only
-  because README.md is hidden in the sparse worktree; README is fixed in step 6 or by a blind helper).
-- Lead's own design call (tell Jayden, it is reversible): SessionStart hook now ALWAYS prints the tiny core (core.md,
-  <=70 words) before the rules, because the SKILL.md body only loads if Claude invokes the skill (0 Skill-tool
-  calls in 162 v0.3.1 runs).
-- Left open by helpers (fix next): `_keep_local` in anti_sabotage.py still rewrites .git/info/exclude without the
-  lock (race with hook); `_cmd_status` reads the whole log (use hook.TAIL_BYTES); a capture warning on stderr at
-  exit 0 may only reach the debug log (consider JSON `systemMessage` on stdout); wording on corrupt git index
-  says "could not reach the remote"; SKILL-LOCK must be regenerated after any further script edit.
-- NEXT: (1) re-run the 3 skeptic verifiers (they were stopped before reporting; script:
-  `~/.claude/projects/-Users-jaydenling-Documents-Claude-Projects-straight-line/2856cd5e-4eb7-4114-85cf-b7302e7eb39d/workflows/scripts/anti-sabotage-v041-fixes-wf_86704211-fe2.js`,
-  Verify phase only; a new chat cannot resume the run, so copy just that phase); (2) lead reproduces each Codex
-  finding by hand; (3) fix the open items above; (4) Codex review (ask-codex, read-only, frozen worktree);
-  (5) squash-free merge, then step 2.
-- Weekly usage at pause: 76% all-models (resets Dec 4 ~3 AM PT). GitHub remote now shows as BuiltByJL/straight-line.
+## UPDATE Dec 3, ~8 PM ET (lead session paused for the weekly usage reset). READ THIS FIRST.
+Instructions: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Progress against its steps:
+- STEP 1 DONE (pending Codex review): branch `v0.4.1` at 1ac4b85, pushed. Five fix rounds by blind helpers + skeptic
+  verifiers. Full suite in a full checkout (`../sl-v041-frozen`, detached at 1ac4b85): **699 passed, 0 failed**
+  (586 skill + 113 bench). YAML parses; SKILL-LOCK 10/10 OK; `claude plugin validate .` passes (advisory: README needs a
+  `/plugin install anti-sabotage --marketplace <owner>/<repo>` line in step 6). Lead reproduced every original Codex
+  skill finding on old (3c141b9) vs new code: all fixed (table in docs/reviews/2026-12-03-v041-lead-verification.md).
+  Known limits documented (references/on-demand.md "Known limits"): Done-when boxes judged by exit code; compare can't
+  see a failure the command hides (|| true) with identical output; rule picker is English patterns, misses indirect rules.
+- Lead design call (reversible; tell Jayden): SessionStart hook ALWAYS prints the tiny core (`skills/anti-sabotage/core.md`,
+  <=70 words, with the checker's absolute path filled in) before the rules, because the SKILL.md body loads only if
+  Claude invokes the skill (0 Skill-tool calls in 162 v0.3.1 runs).
+- Codex review of v0.4.1 was RUNNING at pause: output `/private/tmp/claude-501/s/640150052082/scratchpad/codex-v041-review.md`
+  (scratchpad may be wiped; if missing, re-run: brief in the same folder `codex-brief.txt`, on `../sl-v041-frozen`).
+  Reproduce each finding before fixing (blind helper in the sparse worktree `../straight-line-v041`).
+- STEP 2 IN PROGRESS: branch `bench-v04` (worktree `../straight-line-bench`) = origin/v0.4 + origin/tasks-v04-fix merged
+  (clean) + harness round 1 at ca9c2d5 (341 bench tests pass; task lock 151/151 OK). NOT yet merged with v0.4.1.
+  Round 1 fixed: strict grader booleans/exit, service errors before grading, incomplete tokens never zero (shown >=),
+  helper lower bounds flagged, session N can't see session N-1 raw stream, experiment_id in every result (mixing
+  refused), task CLAUDE.md/AGENTS.md byte-identical in every arm, reminder in `.claude/CLAUDE.md` (UNVERIFIED live:
+  probe hit a usage limit), with arm = `--plugin-dir` read-only copy, `summarize.py --claim` bootstrap ratios, balanced order.
+  Harness ROUND 2 TODO (skeptic findings, reproduce first): (1) check per run that `with` loaded the plugin and
+  `reminder` loaded its line (record the stream's init event; mismatch = infra_error); (2) add `--no-session-persistence`
+  (later sessions can read earlier transcripts in ~/.claude/projects/); (3) infra misclassified as wrong answers: retry
+  on 529 until time cap, "Request timed out", 401 expired token, plain-text usage limit at exit 0; don't search the
+  agent's own answer for limit words; (4) null/missing/string output_tokens counted as 0; (5) Claude Code CLI version
+  into experiment_id and results; (6) error/service-error counts per arm in summaries; missing cells from the expected
+  schedule (whole arm missing); (7) helper lower bound flag on claim ratios and the overhead line; ALL-RUNS rows show >=;
+  (8) --parallel >1 lets runs read each other's temp folders (use 1 or document). Then merge v0.4.1 into bench-v04,
+  run the bench suite, and ONE smoke run per arm on a multi-session task: confirm the hook fired (requests.md written;
+  SessionStart text in the stream) and tokens counted in all three arms.
+- BLOCKER for smoke/pilot on this Mac: the `claude` CLI here answered "You've hit your weekly limit · resets 2pm
+  (America/New_York)" (a different reset time than this chat's account, so it is probably signed into another account:
+  UNVERIFIED which). Do not switch or sign in accounts. Either wait for its reset or run smoke/pilot in a Claude Code
+  cloud session (as v0.3.1 did; bench/CLOUD-SMOKE.md).
+- Usage at pause: this account 83% weekly (resets Dec 4 ~6 AM ET). Jayden's rule: pause big jobs above ~85%.
+- Worktrees: `../straight-line-v041` (sparse: bench/, README, council, overnight hidden; skill edits only there, by
+  blind helpers), `../straight-line-bench` (bench-v04), `../sl-v041-frozen` (detached review copy; disposable).
+- GitHub remote now redirects to BuiltByJL/straight-line (pushes work).
 
 ## Goal and done-when
 An open-source skill that helps AI agents on long projects reach a correct result in the fewest total tokens (redo
