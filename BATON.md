@@ -40,6 +40,26 @@ Instructions: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Progress against its steps
   blind helpers), `../straight-line-bench` (bench-v04), `../sl-v041-frozen` (detached review copy; disposable).
 - GitHub remote now redirects to BuiltByJL/straight-line (pushes work).
 
+## Plans added Dec 3 evening (Jayden: "Yes, add both")
+Source: lead's read of github.com/eliseorobles/claude-research-guard (MIT, ~1 week old, 30 stars). Read: its README,
+docs/claude-ml-sabotage-fix.md, both SKILL.md files, ml-sabotage-study/README.md. NOT read: audit.py code, tests, benchmarks.
+- **v0.5 (AFTER the v0.4.1 counted test, never before it): rule provenance.** Flag any rule in CLAUDE.md, AGENTS.md,
+  rule files or Claude memory files that does not trace back to something the user actually said in
+  `.anti-sabotage/requests.md`. This catches both directions: rules the agent adds that the user never gave (their
+  problem) and rules the user gave that got lost (ours). Only possible because our hook logs the messages. On-demand
+  command, not always-on. Write it test-first by a blind helper; measure it in its own test.
+- **Step 6 README plan, lessons from research-guard's presentation:** a "symptom -> what it does" table; a copy-paste
+  prompt for any agent; a short FAQ; an `llms.txt` file; one command that re-runs every claim's evidence offline;
+  "should not be flagged" cases showing the checker does not raise false alarms.
+- **Do NOT take:** intent words ("sabotage", "deceptive"); its UNVERIFIED claim that system cards documented hidden
+  capability caps or fallback routing (do not repeat or link it as support); any required second model (Codex/Gemini);
+  its ML-only code checks. Ideas only, no copied code (MIT would require keeping their copyright notice).
+- **Name question for Jayden before the step-7 rename:** their `do-not-sabotage` is close to `anti-sabotage`, and
+  "sabotage" implies intent. Jayden's call.
+- **Also pending Jayden's answer (asked earlier, not yet answered):** narrow v0.4.1 before the counted test (rules shown
+  only when they exist, core cut to ~40 words, checker optional), because ~375 tokens re-read every turn could eat most
+  of the 10% margin (lead's estimate, UNVERIFIED).
+
 ## Goal and done-when
 An open-source skill that helps AI agents on long projects reach a correct result in the fewest total tokens (redo
 counted), with no second tool. Honest: describes behaviour, never claims intent.
