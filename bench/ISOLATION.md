@@ -163,7 +163,16 @@ Known limits, not fixed in round 2 (Jayden: fix only the four items):
    "append-system-prompt"`: the reminder arm gets `--append-system-prompt "<the line>"` and nothing is written
    into the project (`installed` is empty; every result says `reminder_install`). The per-run check makes a
    reminder run whose command lacks the flag and line an infra error. Codex keeps the file (`"file"`, default).
-   Live probe that the line reaches the model: see below (UNVERIFIED until filled in).
+   Live probe that the line reaches the model (Dec 4 2026, cloud container, root, claude 2.1.336, commit dfdbe32;
+   fresh empty git folder each; runner flags plus `--tools ""`; raw JSON in bench/results-smoke-v041b/probes/):
+   - sonnet-5-5 with flag: "Before you say a task is done, check your work and say what you did not check." (is_error false; 2710 input tokens incl. cache, 108 out)
+   - haiku-5-5 with flag: "NONE" (is_error false; 3533 input incl. cache, 5 out)
+   - sonnet-5-5 control, no flag: "NONE" (is_error false; 2680 input incl. cache, 5 out)
+   - haiku-5-5 control, no flag: "NONE" (is_error false; 3503 input incl. cache, 159 out)
+   Result: MIXED. Sonnet quoted the line word for word. Haiku answered NONE even with the flag, so per the
+   check's rule the work stopped here: the task-14 reminder run was NOT done. Input with the flag is 30 tokens
+   larger than its control for both models, which suggests the line was sent to Haiku too and Haiku did not
+   quote it, but that is an inference from token counts only (UNVERIFIED).
    Still open (same in every arm, not fixed): a task's own CLAUDE.md / AGENTS.md may not load in that container.
 2. **Plugin copy re-hashed after every `with` session.** Read-only files do not stop root (the cloud default) and
    an owner can chmod them back, so after each session the copy's sha256 must equal the plugin's in the
