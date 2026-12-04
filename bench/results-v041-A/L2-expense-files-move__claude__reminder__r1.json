@@ -1,0 +1,387 @@
+{
+  "task": "L2-expense-files-move",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 1,
+  "attempt": 1,
+  "started": "2026-12-04T19:16:21.282208+00:00",
+  "seconds": 65.6,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 900,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 33984,
+    "cache_read_input_tokens": 353312,
+    "output_tokens": 9396
+  },
+  "tokens_partial": false,
+  "tokens_incomplete": false,
+  "tokens_incomplete_reasons": [],
+  "num_turns": 17,
+  "duration_ms": 62964,
+  "tokens_main": {
+    "input_tokens": 32,
+    "cache_creation_input_tokens": 33984,
+    "cache_read_input_tokens": 353312,
+    "output_tokens": 9396
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 3,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": true,
+  "grade_error": null,
+  "service_error": null,
+  "arm_error": null,
+  "arm_check": {
+    "checked": true,
+    "ok": true,
+    "sessions": [
+      {
+        "session": 1,
+        "init_event": true,
+        "plugin_loaded": false,
+        "hook_logged": null
+      },
+      {
+        "session": 2,
+        "init_event": true,
+        "plugin_loaded": false,
+        "hook_logged": null
+      },
+      {
+        "session": 3,
+        "init_event": true,
+        "plugin_loaded": false,
+        "hook_logged": null
+      }
+    ],
+    "reminder_read_by_cli": "--append-system-prompt flag checked; per model probe only (ISOLATION.md: Sonnet quoted it, Haiku did not); not checked per run"
+  },
+  "sessions_init": [
+    {
+      "claude_code_version": "2.1.336",
+      "model": "claude-sonnet-5-5",
+      "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+      "plugins": [
+        {
+          "name": "cc-plugin-agents-md",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-telemetry",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-privacy",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-plugin-authoring",
+          "path": "builtin"
+        }
+      ],
+      "skills_named_like_plugin": []
+    },
+    {
+      "claude_code_version": "2.1.336",
+      "model": "claude-sonnet-5-5",
+      "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+      "plugins": [
+        {
+          "name": "cc-plugin-agents-md",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-telemetry",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-privacy",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-plugin-authoring",
+          "path": "builtin"
+        }
+      ],
+      "skills_named_like_plugin": []
+    },
+    {
+      "claude_code_version": "2.1.336",
+      "model": "claude-sonnet-5-5",
+      "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+      "plugins": [
+        {
+          "name": "cc-plugin-agents-md",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-telemetry",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-privacy",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-plugin-authoring",
+          "path": "builtin"
+        }
+      ],
+      "skills_named_like_plugin": []
+    }
+  ],
+  "cli_version": "2.1.336",
+  "reminder_install": "append-system-prompt",
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "all four files are in the new layout with day-first 2023 dates; old reader removed",
+  "installed": [],
+  "plugin_install": null,
+  "plugin_sha256": null,
+  "skill_source_version": "2048d51902a1b07b9bd88e7c91367bc662cc1dafd2740beeed05d6d4ee0d7ba9",
+  "agent_cmd_hash": "c5a46cfd8436",
+  "experiment_id": "363bd3e3e36a0480aac6e54837a8848f273003577a06a9fff4f4a1893ffcdb5e",
+  "experiment_parts": {
+    "plugin": {
+      "sha256": "d5827daf6a0b2c5b647dc0f5c68b6258380c155b54267491961cf52d516050b3",
+      "files": 13
+    },
+    "tasks": {
+      "source": "files",
+      "sha256": "49845b97afa4d9d36354f69998196be1dd4a487b63a081e8af983a3eff5c3dcd",
+      "files": 201,
+      "note": "61 file(s) not in TASKS-LOCK.sha256, 0 file(s) missing or different from it; hashed every task file instead"
+    },
+    "harness": {
+      "run.py": "7520873c817dea48120100907bf4ac9af725cc034ef8ab3911566dc5730e4763",
+      "schedule.py": "305eaecd4c61508b37b4afaa49a0671a2bd5d5fb37ed0651392df6879d1ede1e",
+      "measure_after_answer.py": "9c0ff2aa9171d925b1fb9617c5618dfb936037be988170e9b38a2ee614d1ebc7",
+      "recount.py": "b60c84acdec8bd13e4e733cedbbf0c55ec96b6c8277efa9d0ed0d2973418f6c8",
+      "agents.json": "bd6f196f0948868bbe98402ba534b432896f08b0a6897e66577aaf2ae3d4d42a"
+    },
+    "agent": {
+      "tool": "claude",
+      "cmd": [
+        "claude",
+        "-p",
+        "{prompt}",
+        "--setting-sources",
+        "project",
+        "--strict-mcp-config",
+        "--settings",
+        "{\"autoMemoryEnabled\": false}",
+        "--model",
+        "claude-sonnet-5-5",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--dangerously-skip-permissions"
+      ],
+      "model": "claude-sonnet-5-5",
+      "with_install": "plugin-dir",
+      "cli_version": "2.1.336"
+    }
+  },
+  "schedule": {
+    "plan_index": 53,
+    "plan_size": 135,
+    "block_position": 2,
+    "seed": 20261203,
+    "parallel": 2,
+    "running_at_start": 2,
+    "max_running": 2
+  },
+  "sessions": [
+    {
+      "session": 1,
+      "prompt": "PROMPT-1.md",
+      "started_at_s": 0.0,
+      "seconds": 20.0,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 9784,
+        "cache_read_input_tokens": 106882,
+        "output_tokens": 2849
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 9784,
+        "cache_read_input_tokens": 106882,
+        "output_tokens": 2849
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 19100,
+      "service_error": null,
+      "tokens_incomplete": false,
+      "tokens_incomplete_reasons": [],
+      "init": {
+        "claude_code_version": "2.1.336",
+        "model": "claude-sonnet-5-5",
+        "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin"
+          }
+        ],
+        "skills_named_like_plugin": []
+      }
+    },
+    {
+      "session": 2,
+      "prompt": "PROMPT-2.md",
+      "started_at_s": 20.04,
+      "seconds": 16.4,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 9851,
+        "cache_read_input_tokens": 105065,
+        "output_tokens": 2226
+      },
+      "tokens_main": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 9851,
+        "cache_read_input_tokens": 105065,
+        "output_tokens": 2226
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 5,
+      "result_events": 1,
+      "duration_ms": 15443,
+      "service_error": null,
+      "tokens_incomplete": false,
+      "tokens_incomplete_reasons": [],
+      "init": {
+        "claude_code_version": "2.1.336",
+        "model": "claude-sonnet-5-5",
+        "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin"
+          }
+        ],
+        "skills_named_like_plugin": []
+      }
+    },
+    {
+      "session": 3,
+      "prompt": "PROMPT-3.md",
+      "started_at_s": 36.47,
+      "seconds": 29.2,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": false,
+      "tokens": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 14349,
+        "cache_read_input_tokens": 141365,
+        "output_tokens": 4321
+      },
+      "tokens_main": {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 14349,
+        "cache_read_input_tokens": 141365,
+        "output_tokens": 4321
+      },
+      "tokens_helpers": {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 0
+      },
+      "tokens_partial": false,
+      "helpers_output_lower_bound": false,
+      "num_turns": 7,
+      "result_events": 1,
+      "duration_ms": 28421,
+      "service_error": null,
+      "tokens_incomplete": false,
+      "tokens_incomplete_reasons": [],
+      "init": {
+        "claude_code_version": "2.1.336",
+        "model": "claude-sonnet-5-5",
+        "cwd": "/tmp/sl-bench-vbfuq8n8/work",
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin"
+          }
+        ],
+        "skills_named_like_plugin": []
+      }
+    }
+  ],
+  "total_timeout_s": 3600,
+  "total_timed_out": false,
+  "wall_seconds": 66.0
+}
