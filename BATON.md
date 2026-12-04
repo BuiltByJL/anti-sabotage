@@ -41,6 +41,7 @@ Instructions: `docs/NEXT-CHAT-PROMPT.md` (unchanged). Progress against its steps
 - GitHub remote now redirects to BuiltByJL/straight-line (pushes work).
 
 ## Next session order (lead's decisions; Jayden asked for no more dragging)
+- STATUS Dec 3 late: step 1 DONE (bench-v04 790779b, 385 tests pass; known limits in bench/ISOLATION.md "Harness round 2"). Next: step 2.
 1. Harness round 2: ONLY items 1-4 of the round-2 TODO above (plugin/reminder loaded per run, --no-session-persistence, infra not counted as wrong, unknown tokens never 0). Rest = known limits.
 2. Re-run Codex v0.4.1 review (one round; fix only real false all-clears or honesty issues).
 3. Small text fix by a blind helper: shorten SKILL.md frontmatter description (always loaded, ~784 chars) and plugin manifest descriptions (still say 'tiny core'/'check run'); CHANGELOG 0.4.1 intro says 'No new features'.

@@ -66,3 +66,4 @@ Name: anti-sabotage (Jayden's choice after seeing the clashes; the text must nev
 - 2026-12-03 20:05 — Codex (via Claude): v0.4.1 review started on sl-v041-frozen, stopped by ChatGPT usage limit before any output; re-run after 11:35 PM.
 - 2026-12-03 — Claude: added v0.5 rule-provenance plan and step-6 README lessons (from claude-research-guard) to BATON.md, per Jayden.
 - 2026-12-03 — Claude: narrowed v0.4.1 (39-word core, rules only when saved, checker optional); next-session order written in BATON.md.
+- 2026-12-03 late — Claude: harness round 2 on bench-v04 (790779b, pushed): items 1-4 of the next-session order + CLI version. Per-run arm check from the init event (mismatch = infra_error), --no-session-persistence, infra never counted wrong, unknown tokens never numbers. 385 bench tests pass (44 new, all seen failing first). Other round-2 findings listed as known limits in bench/ISOLATION.md. No real agents run.
