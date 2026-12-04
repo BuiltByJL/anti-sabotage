@@ -144,7 +144,7 @@ tokens or to catch mistakes; that needs the counted test.
   characters per token; each non-ASCII character counted as one token).
 
 ### Core printed at session start
-- New `skills/anti-sabotage/core.md`: the three core rules, printed first by the `SessionStart` hook. If the file
+- New `skills/anti-sabotage/core.md`: the two core rules, printed first by the `SessionStart` hook. If the file
   is missing, only the rules print.
 
 ### Text and YAML header
