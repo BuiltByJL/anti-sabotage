@@ -182,3 +182,13 @@ def test_complete_scopes_report_no_missing_tasks(tmp_path):
     out = claim.verdict(folders(tmp_path, tok, tok), n_boot=200)
     assert out["scopes"]["D"]["missing_tasks"] == [] and out["scopes"]["all"]["missing_tasks"] == []
     assert out["label"] == "fewer tokens"
+
+
+def test_missing_task_blocks_more_tokens_too(tmp_path):
+    tok = {"with": 130, "without": 100, "reminder": 100}
+    fs = folders(tmp_path, tok, tok)
+    for p in fs[1].glob("24-t__*.json"):
+        p.unlink()
+    out = claim.verdict(fs, n_boot=200)
+    assert out["scopes"]["D"]["missing_tasks"]
+    assert out["label"] == "inconclusive"

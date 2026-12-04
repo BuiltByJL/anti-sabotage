@@ -1,4 +1,4 @@
-# Pre-registration v0.4.1 (DRAFT, not locked yet; the lock is bench/PREREG-v04-LOCK.sha256)
+# Pre-registration v0.4.1 (LOCKED 2026-12-04 before the pilot and before any counted v0.4.1 run; fingerprints in bench/PREREG-v04-LOCK.sha256)
 
 Written 2026-12-04, before the pilot below and before any counted v0.4.1 run. The lock lists the sha256 of this
 file and of every script that computes the verdict (bench/claim.py, summarize.py, run.py, schedule.py,
@@ -58,6 +58,10 @@ the claim rule requires a win on D. The repository became public on 2026-12-04, 
 
 ## Pilot (not counted) and the run count
 - Pilot: `without` only, tasks 17-24, 3 runs each, output bench/results-pilot-v041/. It is never counted.
+- Harness check in the same pilot folder (not counted, not used for the run count): one `with` and one
+  `reminder` run of task 14, to show the round-5 harness checks pass on real runs before the counted run.
+  If a harness check fails there, the harness is fixed, logged in DEVIATIONS-AFTER-LOCK.md, and the pilot
+  check is repeated; skill text, tasks and claim rules do not change.
 - Per task: CV = sample standard deviation (n-1) / mean of total tokens over its valid runs (not infra, tokens
   complete). A task with fewer than 2 valid runs gets one re-run; if still fewer than 2, its CV is set to 0.30.
   Median CV = the lower of the two middle values of the 8 CVs.
@@ -90,9 +94,11 @@ counted task) and "D" (tasks 17-24). Controls: `without`, `reminder`. Fields: `r
 1. the ratio is resolved, `point` <= 0.90 and `ci_high` < 1.00;
 2. `with`'s correct rate >= the control's;
 3. `with`'s wrong early stops <= the control's;
-4. the scope dropped at most 20% of its blocks.
+4. the scope dropped at most 20% of its blocks;
+5. no expected task is missing (every task 17-24 in scope D, and every task found in the results in scope
+   "all", has at least one used block; claim.py `missing_tasks`).
 
-"more tokens" if, for any control in any scope, the ratio is resolved and `ci_low` > 1.00. It takes precedence
+"more tokens" if both scopes pass rule 4 and have no missing task, and for any control in any scope the ratio is resolved and `ci_low` > 1.00. It takes precedence
 over "fewer tokens" and is reported with the scope and control it comes from and all four ratios.
 
 Anything else is "inconclusive" (this includes any unresolved ratio, for example a control with zero correct

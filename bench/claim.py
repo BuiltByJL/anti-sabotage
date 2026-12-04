@@ -110,7 +110,10 @@ def _scope(records, tasks, n_boot, seed):
 def verdict(folders, n_boot=10000, seed=summarize.CLAIM_SEED):
     records = _load(folders)
     scopes = {name: _scope(records, tasks, n_boot, seed) for name, tasks in SCOPES.items()}
-    more = [f"{s}/{c}" for s, v in scopes.items() for c in CONTROLS if v["checks"][c]["interval_above_1"]]
+    # If any scope has missing tasks or too many dropped blocks, no claim is made either way.
+    ok = {s: v["dropped_share"] <= MAX_DROPPED and not v["missing_tasks"] for s, v in scopes.items()}
+    more = [f"{s}/{c}" for s, v in scopes.items() for c in CONTROLS
+            if all(ok.values()) and v["checks"][c]["interval_above_1"]]
     fewer = all(v["dropped_share"] <= MAX_DROPPED and not v["missing_tasks"]
                 and all(all(ch[k] for k in ("resolved", "point_ok", "interval_below_1", "correct_rate_ok",
                                             "early_stops_ok")) for ch in v["checks"].values())
