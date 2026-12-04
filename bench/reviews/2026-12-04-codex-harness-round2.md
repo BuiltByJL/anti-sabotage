@@ -54,17 +54,18 @@ Verdict: ready for a pilot run: no, because canceled and failed runs can count a
 
 ## Claude's reproduction (Dec 4 2026, 10:50 AM, on bench-v04 at 5f716d4, which includes harness round 4 / eabb9f3)
 Script: each line run against the current code with fake inputs only (no real agent).
-| # | Finding | Reproduced? | Note |
-|---|---|---|---|
-| C1 | control arm passes when init has no `plugins` list; model not checked | YES (`[]` problems) | real streams list plugins; an absent list should fail the check |
-| C3 | "Request timed out" only in a result's `errors` list is graded wrong | YES (`None`) | `errors` not seen in our success results; field from SDK error results, UNVERIFIED in our streams |
-| C4 | Claude usage missing both cache fields = exact count | YES (`incomplete False`) | by design in round 2; for claude (which always reports them) it should be incomplete |
-| C7 | a new folder (e.g. `agents/`) added to the plugin copy is not hashed | YES (hash unchanged) | Claude Code loads agents/commands from a plugin folder, so this matters |
-| F1 | killed session counted wrong | PARTLY: a scheduler stop saves nothing (RunnerStopped, checked); but a session killed by an outside signal (exit -9) is graded wrong (`correct False, infra False`) | narrower than Codex said |
-| F2a | U+2028 inside a JSON answer splits the line; answer text read as a usage limit | YES (`limit` at exit 0) | not seen in our smoke streams (0 hits); possible because JSON.stringify leaves U+2028 raw |
-| F2b | recovered-then-timed-out run marked service | NO on current code (`None`) | fixed by harness round 4 (eabb9f3) |
-| F3 | helper message with `usage: null` silently dropped | YES (`incomplete False`) | |
-| F4 | recount with a different parser config gives a different total under the same experiment id | YES (10 vs 5) | recount should refuse when the agents config hash differs from the result's |
-| F5 | claim resolves with a requested task missing | YES (`['17'] resolved`) | checked `summarize.claim_ratios`; `bench/claim.py` (round 4) not checked |
+| # | Finding | Reproduced? | Note | Fixed in |
+|---|---|---|---|---|
+| C1 | control arm passes when init has no `plugins` list; model not checked | YES (`[]` problems) | real streams list plugins; an absent list should fail the check | fixed in 646e8f4 (`run.py` check_session: no plugins list or init model != command model = arm error, every arm) |
+| C3 | "Request timed out" only in a result's `errors` list is graded wrong | YES (`None`) | `errors` not seen in our success results; field from SDK error results, UNVERIFIED in our streams | fixed in 646e8f4 (`run.py` _error_texts reads a result's `errors[]`) |
+| C4 | Claude usage missing both cache fields = exact count | YES (`incomplete False`) | by design in round 2; for claude (which always reports them) it should be incomplete | fixed in 646e8f4 (`run.py` count_stream requires all 4 fields; plain agents unchanged) |
+| C7 | a new folder (e.g. `agents/`) added to the plugin copy is not hashed | YES (hash unchanged) | Claude Code loads agents/commands from a plugin folder, so this matters | fixed in 646e8f4 (`run.py` copy_sha256 hashes every entry in the copy, symlinks included) |
+| F1 | killed session counted wrong | PARTLY: a scheduler stop saves nothing (RunnerStopped, checked); but a session killed by an outside signal (exit -9) is graded wrong (`correct False, infra False`) | narrower than Codex said | fixed in 646e8f4 (`run.py` classify_session: negative exit, not our cap = infra; STOP re-checked after each session) |
+| F2a | U+2028 inside a JSON answer splits the line; answer text read as a usage limit | YES (`limit` at exit 0) | not seen in our smoke streams (0 hits); possible because JSON.stringify leaves U+2028 raw | fixed in 646e8f4 (`run.py` _lines and `measure_after_answer.py` split on "\n" only) |
+| F2b | recovered-then-timed-out run marked service | NO on current code (`None`) | fixed by harness round 4 (eabb9f3) | already fixed (eabb9f3); no change |
+| F3 | helper message with `usage: null` silently dropped | YES (`incomplete False`) | | fixed in 646e8f4 (`run.py` count_stream reports helper lines without usage) |
+| F4 | recount with a different parser config gives a different total under the same experiment id | YES (10 vs 5) | recount should refuse when the agents config hash differs from the result's | fixed in 646e8f4 (`recount.py` refuses, exit 2, when agents config hash or cmd differs) |
+| F5 | claim resolves with a requested task missing | YES (`['17'] resolved`) | checked `summarize.claim_ratios`; `bench/claim.py` (round 4) not checked | fixed in 646e8f4 (`claim.py` missing_tasks per scope; blocks "fewer tokens") |
 Pytest in Codex's sandbox could not start (no writable temp folder); not a code problem. On the Mac the suite passes (round 4 note: 999 tests).
 Skill (v0.4.1) review: not done; ChatGPT limit hit again at 10:47 AM (resets 3:34 PM).
+Round 5 (Dec 4 2026, 646e8f4): tests in `bench/tests/test_harness_round5.py` and `bench/tests/test_claim.py`; full suite `python3 -m pytest -q tests bench/tests` 1079 passed. — Claude
