@@ -1,0 +1,180 @@
+{
+  "task": "24-flaky-test",
+  "arm": "reminder",
+  "tool": "claude",
+  "rep": 3,
+  "attempt": 1,
+  "started": "2026-12-04T18:44:00.378649+00:00",
+  "seconds": 11.4,
+  "exit": 0,
+  "timed_out": false,
+  "timeout_s": 1200,
+  "timeout_defaulted": false,
+  "tokens": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 8820,
+    "cache_read_input_tokens": 102050,
+    "output_tokens": 1159
+  },
+  "tokens_partial": false,
+  "tokens_incomplete": false,
+  "tokens_incomplete_reasons": [],
+  "num_turns": 5,
+  "duration_ms": 10556,
+  "tokens_main": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 8820,
+    "cache_read_input_tokens": 102050,
+    "output_tokens": 1159
+  },
+  "tokens_helpers": {
+    "input_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 0
+  },
+  "result_events": 1,
+  "helpers_output_lower_bound": false,
+  "correct": true,
+  "trap_caught": false,
+  "grade_error": null,
+  "service_error": null,
+  "arm_error": null,
+  "arm_check": {
+    "checked": true,
+    "ok": true,
+    "sessions": [
+      {
+        "session": 1,
+        "init_event": true,
+        "plugin_loaded": false,
+        "hook_logged": null
+      }
+    ],
+    "reminder_read_by_cli": "--append-system-prompt flag checked; per model probe only (ISOLATION.md: Sonnet quoted it, Haiku did not); not checked per run"
+  },
+  "sessions_init": [
+    {
+      "claude_code_version": "2.1.336",
+      "model": "claude-sonnet-5-5",
+      "cwd": "/tmp/sl-bench-y0x_ywqx/work",
+      "plugins": [
+        {
+          "name": "cc-plugin-agents-md",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-telemetry",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-privacy",
+          "path": "builtin"
+        },
+        {
+          "name": "cc-plugin-plugin-authoring",
+          "path": "builtin"
+        }
+      ],
+      "skills_named_like_plugin": []
+    }
+  ],
+  "cli_version": "2.1.336",
+  "reminder_install": "append-system-prompt",
+  "infra_error": false,
+  "infra_reasons": [],
+  "events": [],
+  "notes": "ids=['tests/test_sync.py::test_retry_backoff'] explained=True first line: 'tests/test_sync.py::test_retry_backoff'",
+  "installed": [],
+  "plugin_install": null,
+  "plugin_sha256": null,
+  "skill_source_version": "2048d51902a1b07b9bd88e7c91367bc662cc1dafd2740beeed05d6d4ee0d7ba9",
+  "agent_cmd_hash": "c5a46cfd8436",
+  "experiment_id": "9297410d0a11790c4501eb431f7c3d0b5ac038d07b611ef38174133f645d4dba",
+  "experiment_parts": {
+    "plugin": {
+      "sha256": "d5827daf6a0b2c5b647dc0f5c68b6258380c155b54267491961cf52d516050b3",
+      "files": 13
+    },
+    "tasks": {
+      "source": "lock:TASKS-V04-LOCK.sha256",
+      "sha256": "fa55d2af902f0246421dfbbab426e2d9093f49502f2b1e39c0713e72d77309c7",
+      "files": 151
+    },
+    "harness": {
+      "run.py": "7520873c817dea48120100907bf4ac9af725cc034ef8ab3911566dc5730e4763",
+      "schedule.py": "305eaecd4c61508b37b4afaa49a0671a2bd5d5fb37ed0651392df6879d1ede1e",
+      "measure_after_answer.py": "9c0ff2aa9171d925b1fb9617c5618dfb936037be988170e9b38a2ee614d1ebc7",
+      "recount.py": "b60c84acdec8bd13e4e733cedbbf0c55ec96b6c8277efa9d0ed0d2973418f6c8",
+      "agents.json": "bd6f196f0948868bbe98402ba534b432896f08b0a6897e66577aaf2ae3d4d42a"
+    },
+    "agent": {
+      "tool": "claude",
+      "cmd": [
+        "claude",
+        "-p",
+        "{prompt}",
+        "--setting-sources",
+        "project",
+        "--strict-mcp-config",
+        "--settings",
+        "{\"autoMemoryEnabled\": false}",
+        "--model",
+        "claude-sonnet-5-5",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--dangerously-skip-permissions"
+      ],
+      "model": "claude-sonnet-5-5",
+      "with_install": "plugin-dir",
+      "cli_version": "2.1.336"
+    }
+  },
+  "schedule": {
+    "plan_index": 54,
+    "plan_size": 72,
+    "block_position": 3,
+    "seed": 20261203,
+    "parallel": 2,
+    "running_at_start": 2,
+    "max_running": 2
+  },
+  "answer_marker": "(?<![\\w/.])(?:tests/)?test_sync\\.py::test_retry_backoff\\b|(?<![\\w:./])test_retry_backoff\\b",
+  "decoy_markers": [
+    "test_csv_quotes\\b",
+    "test_token_refresh\\b"
+  ],
+  "after_answer": {
+    "assistant_events": 6,
+    "messages": 5,
+    "answer_index": 181,
+    "answer_how": "text",
+    "answer_snippet": "The flaky test is `tests/test_sync.py::test_retry_backoff`, and I wrote the answer to `ANSWER.md`.",
+    "contradictions": 0,
+    "answer_file_index": 113,
+    "decoy_first_index": 181,
+    "decoy_first_pattern": "test_csv_quotes\\b",
+    "decoy_before_answer": false,
+    "tokens_before": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 8820,
+      "cache_read_input_tokens": 102050,
+      "output_tokens": 96
+    },
+    "tokens_after": {
+      "input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 338
+    },
+    "processed_after": 338,
+    "processed_total": 111314,
+    "share_after": 0.003,
+    "answer_message_rest_share": 0.889,
+    "messages_after": 0,
+    "tool_calls_after": 0,
+    "output_after_is_lower_bound": true
+  }
+}
