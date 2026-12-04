@@ -15,5 +15,9 @@
 - Model: claude-sonnet-5-5 (bench/agents.json `claude.cmd`).
 
 ## Run count for set D
-Not written yet. The pilot result is in bench/PILOT-v041.md; the count is written here in a separate dated
-commit before the first counted run (PREREG-v04.md, "Pilot (not counted) and the run count").
+Written 2026-12-04, before the first counted run. Never changes (PREREG-v04.md, "Pilot (not counted) and the run
+count").
+- **Runs per arm on set D (tasks 17-24): 3.**
+- Why: the pilot (bench/PILOT-v041.md, bench/results-pilot-v041/) gave a median CV of 0.1170 (the lower of the two
+  middle values of the 8 per-task CVs), which is <= 0.15 -> 3. The 8-run usage check does not apply.
+- Sets A, B, L, C: 3 runs per arm, as the PREREG fixes whatever the pilot shows.
