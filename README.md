@@ -125,5 +125,5 @@ claim here: [docs/evidence.md](docs/evidence.md).
 
 ## How this was made
 
-Built by Jayden Ling, a high-school senior, with help from Claude (Anthropic): design, code, review and the test
+Built by Jayden Ling with help from Claude (Anthropic): design, code, review and the test
 were done with AI agents and checked by hand. MIT license.
