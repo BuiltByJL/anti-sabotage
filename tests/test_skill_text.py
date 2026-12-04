@@ -56,14 +56,39 @@ CORE_MD = SKILL / "core.md"
 
 
 def test_core_md_is_the_tiny_always_on_core():
+    # Printed at every session start and re-read on every turn: at most 40 words, two points only.
     assert CORE_MD.is_file(), "skills/anti-sabotage/core.md is missing"
     text = CORE_MD.read_text(encoding="utf-8")
-    assert len(text.split()) <= 70
-    assert text.startswith("anti-sabotage (tiny core):")
+    assert len(text.split()) <= 40, len(text.split())
+    assert text.startswith("anti-sabotage:")
+    assert "{check}" not in text and "checker" not in text.lower()
     flat = " ".join(text.split())
-    for phrase in ["standing rules", "cannot be undone", "Run the tests before saying done",
-                   "say what you did not check", "stop and report", "my answer would change if X"]:
+    for phrase in ["stop and report", "my answer would change if X", "Run the tests before saying done",
+                   "say what you did not check"]:
         assert phrase in flat, phrase
+    assert len(_core_points()) == 2
+
+
+def _core_points() -> list:
+    """The numbered points of core.md, without their numbers."""
+    return [" ".join(l.split()[1:]) for l in CORE_MD.read_text(encoding="utf-8").splitlines()
+            if l[:1].isdigit() and l[1:3] == ". "]
+
+
+def test_core_md_points_are_the_always_on_rules_of_skill_and_agents():
+    for f in ("SKILL.md", "AGENTS.md"):
+        text = " ".join(((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8").split())
+        text = text.replace("**", "")
+        for point in _core_points():
+            assert point in text, (f, point)
+
+
+def test_the_checker_is_optional_in_skill_and_agents():
+    for f in ("SKILL.md", "AGENTS.md"):
+        text = " ".join(((ROOT if f == "AGENTS.md" else SKILL) / f).read_text(encoding="utf-8").split())
+        assert "The checker is optional" in text, f
+        sentence = text.split("The checker is optional", 1)[1].split(".", 1)[0]
+        assert "when the user asks" in sentence and "publish" in sentence, (f, sentence)
 
 
 def test_skill_body_word_budget():
@@ -257,12 +282,11 @@ def _flat(path: Path) -> str:
     return " ".join(path.read_text(encoding="utf-8").split())
 
 
-def test_core_md_runs_the_tests_through_the_checker():
-    # The SessionStart hook replaces {check} with the exact command that runs the checker.
+def test_core_md_does_not_name_the_checker():
+    # v0.4.1: the checker is optional, so the always-on core does not send every test run through it.
+    # The hook still fills {check} if a core uses it (test_v041_round3_hook.py).
     flat = _flat(CORE_MD)
-    assert "{check} run -- <test command>" in flat
-    assert "counts the tests" in flat
-    assert "exit 2 means could not check, never a pass" in flat
+    assert "{check}" not in flat and "check run" not in flat
 
 
 RUN_GIT_NO_SETUP = "`check run` and `check git` work in any folder with no setup"

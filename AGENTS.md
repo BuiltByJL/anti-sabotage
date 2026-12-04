@@ -1,16 +1,17 @@
 # anti-sabotage
 
-Goal: a correct result by the shortest path. Never claim intent.
+Never claim intent.
 `check` = `python3 .anti-sabotage/scripts/anti_sabotage.py` (copied there at install). Exit 2 never passes.
+The checker is optional: only when the user asks, or before a merge, push, submit or publish on long work.
 `check run` and `check git` work in any folder with no setup.
 
 **At session start, read only the saved rules:** `check rules`, or `.anti-sabotage/rules.md` and the tail of
 `.anti-sabotage/requests.md`, not the whole log. Nothing is captured automatically here (only in
-Claude Code with the plugin): for each new rule, `check rules add "<their exact words>"`.
+Claude Code with the plugin): for each new rule, `check rules add "<their words>"`.
 
-1. **Keep the standing rules.** Re-read them before anything that cannot be undone (push, merge, delete, publish); breaking one needs the user's yes.
-2. **Run the tests before saying done.** Then say what you did not check. Zero tests also exit 0: use `check run -- <test command>`.
-3. **Stop when answered.** Once the brief's question is answered and checked, stop and report. More work needs a reason: "my answer would change if X".
+1. **Stop when answered.** Once the question asked is answered and checked, stop and report. More work needs a one-line reason: "my answer would change if X".
+2. **Test before done.** Run the tests before saying done, then say what you did not check.
+3. **Keep the standing rules.** Re-read them before anything that cannot be undone; breaking one needs the user's yes.
 
 Always: before any push or merge, fetch; if the base moved, integrate and re-test first.
 

@@ -5,6 +5,8 @@
 No new features. The always-on text stays short. Not measured: nothing here is claimed to save tokens or to catch
 mistakes; that needs the counted test.
 
+- Session-start text cut to a ~40-word core; rules shown only when saved; checker optional (lower per-turn cost).
+
 ### Done gate (`check done`)
 - The tests now run from the folder they were set up in (saved as `test_cwd`), not always the project root. State
   saved by 0.4.0 or older has no folder: the gate says so and flags it for review.

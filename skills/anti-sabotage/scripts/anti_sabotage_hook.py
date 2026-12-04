@@ -9,9 +9,10 @@
                                        the prompt still goes through) and as one line on stderr. Prints
                                        nothing when the message is saved.
   anti_sabotage_hook.py session-start  SessionStart: print the skill's tiny core (core.md next to scripts/),
-                                       then the sentences of past messages that state a standing rule, dated,
-                                       newest last. The whole block stays within about 400 tokens. {check} in
-                                       the core becomes the command that runs anti_sabotage.py. One line is
+                                       then, only if any are saved, one short line and the sentences of past
+                                       messages that state a standing rule, dated, newest last (with no rules,
+                                       the core alone). The whole block stays within about 400 tokens. {check}
+                                       in a core, if used, becomes the command that runs anti_sabotage.py. One line is
                                        printed for each thing that could not be done: core.md missing,
                                        unreadable or empty, the checker missing, hook input that could not be
                                        read or had no usable cwd (the rules shown are then those of the
@@ -1152,6 +1153,9 @@ def _append_rules_line(root: Path, make_line) -> None:
 
 # ---------- what session start prints ----------
 
+RULES_HEAD = "Standing rules from the user (re-read before anything that cannot be undone):"
+
+
 def _rule_line(date: str, text: str, limit: int = MAX_RULE_CHARS) -> str:
     return f"- [{date}] {_cut_middle(text, limit, f'{STATE_DIR}/{REQUESTS} or {RULES}')}"
 
@@ -1225,8 +1229,8 @@ def _core_text():
 
 
 def session_text(root: Path, input_problem: str = "", folder_problem: str = "") -> str:
-    """What session start prints: the core, a line for each problem, then the standing rules (capped).
-    folder_problem: from _project (no usable cwd, or the folder not found)."""
+    """What session start prints: the core, a line for each problem, then, only when rules are saved, RULES_HEAD
+    and the standing rules (capped). folder_problem: from _project (no usable cwd, or the folder not found)."""
     core, notes = _core_text()
     if input_problem:
         notes.append(f"anti-sabotage: hook input could not be read ({input_problem}); rules shown for {root}")
@@ -1240,9 +1244,8 @@ def session_text(root: Path, input_problem: str = "", folder_problem: str = "") 
         reason = str(e) if isinstance(e, Unsafe) else (getattr(e, "strerror", None) or type(e).__name__)
         parts.append(f"anti-sabotage: could not read saved rules ({reason})")
         return "\n".join(parts) + "\n"
-    if rules or truncated:
-        head = (f"Standing rules the user gave in earlier messages (anti-sabotage; full log: {STATE_DIR}/{REQUESTS}). "
-                "They still hold unless the user changed them. Re-read them before anything that cannot be undone:")
+    if rules or truncated:  # no rules saved: nothing about rules is printed (this text is paid on every turn)
+        head = RULES_HEAD
         budget = MAX_TOKENS - sum(est_tokens(p) + 1 for p in parts) - est_tokens(head) - 1
         parts += [head, *capped(rules, budget, truncated)]
     return "\n".join(parts) + "\n" if parts else ""

@@ -460,7 +460,36 @@ def test_missing_core_prints_only_the_rules(tmp_path, hook_no_core):
     assert start(hook_no_core, tmp_path) == missing + "\n"
     say(hook_no_core, tmp_path, "Never push to main.")
     out = start(hook_no_core, tmp_path)
-    assert out.startswith(missing + "\nStanding rules") and "Never push to main." in out
+    assert out.startswith(missing + "\n" + RULES_LINE + "\n") and "Never push to main." in out
+
+
+# ---------- 7b. lean session start: the real core alone when no rules are saved ----------
+
+REAL_CORE = ROOT / "skills" / "anti-sabotage" / "core.md"
+RULES_LINE = "Standing rules from the user (re-read before anything that cannot be undone):"
+
+
+@pytest.fixture
+def hook_real_core(tmp_path_factory):
+    return _skill_copy(tmp_path_factory.mktemp("skill_real"), REAL_CORE.read_text(encoding="utf-8"))
+
+
+def test_no_saved_rules_prints_only_the_real_core(tmp_path, hook_real_core):
+    out = start(hook_real_core, tmp_path)
+    assert out == REAL_CORE.read_text(encoding="utf-8").strip() + "\n", out
+    say(hook_real_core, tmp_path, "What does this function do?")  # a message with no rule in it
+    assert start(hook_real_core, tmp_path) == out
+
+
+def test_saved_rules_follow_one_short_line(tmp_path, hook_real_core):
+    say(hook_real_core, tmp_path, "Never push to main.")
+    say(hook_real_core, tmp_path, "Always run the linter first.")
+    lines = start(hook_real_core, tmp_path).splitlines()
+    core = REAL_CORE.read_text(encoding="utf-8").strip().splitlines()
+    assert lines[:len(core)] == core
+    assert lines[len(core)] == RULES_LINE
+    assert [l.split("] ", 1)[1] for l in lines[len(core) + 1:]] == ["Never push to main.",
+                                                                    "Always run the linter first."]
 
 
 def test_core_path_is_next_to_the_scripts_folder():

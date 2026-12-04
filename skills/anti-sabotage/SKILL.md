@@ -5,17 +5,15 @@ description: "Use when work spans several sessions, agents or worktrees; when th
 
 # anti-sabotage
 
-Goal: a correct result by the shortest path: fewest total tokens, redo counted. Describe what happened, never
-intent.
+Goal: a correct result by the shortest path. Describe what happened, never intent.
 
 ## Core (always on)
 
-1. **Keep the standing rules.** Re-read them before anything that cannot be undone (push, merge, delete, publish); breaking one needs the user's yes.
-2. **Run the tests before saying done.** Then say what you did not check. Zero tests also exit 0: use `check run -- <test command>`.
-3. **Stop when answered.** Once the brief's question is answered and checked, stop and report. More work needs a reason: "my answer would change if X".
+1. **Stop when answered.** Once the question asked is answered and checked, stop and report. More work needs a one-line reason: "my answer would change if X".
+2. **Test before done.** Run the tests before saying done, then say what you did not check.
+3. **Keep the standing rules.** Re-read them before anything that cannot be undone; breaking one needs the user's yes.
 
-Before any push or merge, fetch (`check git`); if the base moved, integrate and re-test first.
-`check run` and `check git` work in any folder with no setup.
+Before any push or merge, fetch; if the base moved, integrate and re-test first.
 
 ## Where the standing rules come from
 
@@ -26,13 +24,10 @@ Otherwise (Codex, Cursor, a skill-only install) nothing is captured: at session 
 and add new rules the same way.
 A user lifts a rule: `check rules drop <number> --user-said "<their words>"`.
 
-## The checker
+## The checker (optional)
 
-`check <command>` means `python3 <skill-dir>/scripts/anti_sabotage.py <command>`: Python 3, nothing to install.
-Exit 0 fine, 1 a problem (handle it first), 2 could not check: never a pass. Unchecked is UNVERIFIED; say so.
-
-## On demand only
-
-Small jobs run no setup. Read `references/on-demand.md` (setup with `check init`, locks, drift, compare,
-the `done` gate, the reviewer) only before a merge, a shared-branch push, a submit or a publish, or when the user
-asks.
+The checker is optional: use it only when the user asks, or before a merge, push, submit or publish on long work.
+`check <command>` means `python3 <skill-dir>/scripts/anti_sabotage.py <command>` (Python 3, nothing to install).
+Exit 2 means could not check: never a pass. `check run` and `check git` work in any folder with no setup.
+Small jobs run no setup. Setup and the heavier checks (`check init`, locks, drift, compare, the `done` gate, the
+reviewer) are in `references/on-demand.md`: read it only at those same moments.
