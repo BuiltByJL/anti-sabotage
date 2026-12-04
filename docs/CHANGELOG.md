@@ -10,7 +10,8 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   `UserPromptSubmit` appends each user message with a UTC timestamp to `.anti-sabotage/requests.md` and prints
   nothing. `SessionStart` (every source) prints the sentences of past messages that read as standing rules
   (never / always / don't / must / from now on / for all the work / every time / keep it ...), dated, newest last,
-  repeats shown once, only text inside a closed ``` block skipped (see the fifth review below), capped at 25 lines and 1,600 characters (about 400 tokens),
+  repeats shown once, only the inside of a fenced code block that opens and closes skipped (see the sixth review below),
+  capped at 25 lines and 1,600 characters (about 400 tokens),
   with a line saying how many older ones are not shown. Nothing when there are none. Any error: prints nothing,
   exits 0, so a hook never blocks or fails a session. Both log files are added to `.git/info/exclude`.
 - **`check rules`** lists the rules; `rules add "<words>"` adds one by hand; `rules drop <number or text>
@@ -82,6 +83,17 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   block that opens and closes (```inline``` on one line opens nothing). Messages are kept whole. A test now guards
   that the sentence after a "?" is still read. One test changed to the approved design: `<b>Never</b> skip
   review.` now shows as typed. Cost: a stray code or HTML line with a rule word can appear in the list.
+- Sixth review (FAIL, older gaps): words on a ``` line were skipped, and fence lines were paired loosely, so a
+  real rule could be hidden; one bad character lost a whole message; a rule phrase split by a line break was
+  missed. **Dead end logged:** five rounds of patching this one function each found older gaps. Changed approach:
+  before the fix, a fresh helper wrote 52 cases trying to break it (tests/test_hooks_cases.py; 20 failed, plus
+  2 cap checks). Fixed together: fences follow CommonMark (``` or ~~~, at most 3 leading spaces, a closer of the
+  same character, at least as long, with nothing after it; an unclosed block hides nothing; words on an opening
+  fence line are searched); lines are joined into paragraphs, while list items, quotes, headings and blank lines
+  still split; "e.g.", "i.e." and similar do not end a sentence; double and non-breaking spaces match; capture
+  splits lines the same way the log is read and turns a bad character into "?"; a curly apostrophe is shown as
+  typed; a long sentence is cut around its rule words; the "not shown" line now counts toward the 1,600
+  characters. A cache keeps many unclosed fences fast (40,000 lines: under 2 s in a test).
 - Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
   sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
   to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout); with messages no longer cut, a large paste grows the log faster.
