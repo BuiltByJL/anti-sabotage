@@ -32,7 +32,7 @@ def _two_packages(repo):
 
 def test_done_runs_the_test_command_from_the_folder_it_was_set_up_in(repo):
     _two_packages(repo)
-    r = run_script("init", "--goal", "g", "--done-when", PASS, "--lock", "../goal.md",
+    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "../goal.md",
                    "--run", f"{PY} t.py", cwd=repo / "pkg")
     assert r.returncode == 0, r.stdout + r.stderr
     assert _state(repo)["test_cwd"] == "pkg"
@@ -46,7 +46,7 @@ def test_done_runs_the_test_command_from_the_folder_it_was_set_up_in(repo):
 
 def test_done_says_plainly_when_the_test_folder_was_not_recorded(repo):
     _two_packages(repo)
-    assert run_script("init", "--goal", "g", "--done-when", PASS, "--lock", "goal.md",
+    assert run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md",
                       "--run", f"{PY} t.py", cwd=repo).returncode == 0
     state = _state(repo)
     state.pop("test_cwd", None)  # a state file from 0.4.0 or older

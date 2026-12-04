@@ -22,7 +22,8 @@ Parser handles empty files.
 @pytest.fixture
 def ready(repo):
     (repo / "LEDGER.md").write_text(LEDGER, encoding="utf-8")
-    sl.init(repo, base=None, no_tests=True)  # v0.4.1: with no test command and no --no-tests, done cannot pass
+    # v0.4.1: with no test command and no --no-tests, done cannot pass; round 5: nor with no base at all
+    sl.init(repo, base="main", no_tests=True)
     return repo
 
 

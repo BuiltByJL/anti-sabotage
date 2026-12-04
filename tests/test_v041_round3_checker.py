@@ -84,7 +84,7 @@ def test_a_done_when_check_needs_no_count(repo):
     (repo / "t.py").write_text("print('Ran 3 tests in 0.1s')\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "t")
-    run_script("init", "--goal", "g", "--done-when", "git --version", "--lock", "goal.md",
+    run_script("init", "--base", "main", "--goal", "g", "--done-when", "git --version", "--lock", "goal.md",
                "--run", f"{PY} t.py", cwd=repo)
     r = run_script("done", cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -212,7 +212,7 @@ def test_done_names_could_not_check_apart_from_a_failure(repo):
     (repo / "pkg" / "t.py").write_text("print('Ran 3 tests in 0.1s')\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "pkg")
-    assert run_script("init", "--goal", "g", "--done-when", PASS, "--lock", "t.py",
+    assert run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "t.py",
                       "--run", f"{PY} t.py", cwd=repo / "pkg").returncode == 0
     (repo / "pkg").rename(repo / "pkg-moved")
     r = run_script("done", cwd=repo)

@@ -72,6 +72,37 @@ mistakes; that needs the counted test.
 - `done`: when git fails while sizing the diff (a damaged index, say), the reviewer reason names git's error
   ("git failed: <git's error line>") instead of "no git commit to measure from".
 
+### Base and compare (checker, fifth review round)
+- `done` and `status` find the base with the same function as `git`: the recorded base, else the branch's
+  upstream, else the remote's default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Set up with
+  no recorded base (plain `init`, or `init --no-tests`), they used to print "no base recorded (skipped)" and pass
+  while `git` in the same repo reported BEHIND; `done --final` then cleared the BEHIND alert. Now BEHIND makes
+  `done` NOT DONE (exit 1), so `done --final` keeps the alert until the branch holds the base's commits. When no
+  base can be found (no recorded base, no upstream, no remote default branch), `git`, `done` and `status` say
+  "could not check: no base branch" (exit 2). A folder that is not a git repository has no base: `done` says so
+  and checks the rest. A set-up `git` on a branch with no upstream now also falls back to the default branch.
+- A base on a remote not named origin (`git --base upstream/main`, or a recorded base of that form) is fetched
+  from that remote. It used to fetch only origin and compare with a stale copy, with no note. When the fetch
+  fails, the result is "could not check: could not fetch <remote>" (exit 2).
+- With a damaged git index, `done` now reports git's error in the base step ("git status failed (fatal: ...)")
+  and stops at "could not check" before the diff is sized.
+- `compare`: a stop (SIGTERM or Ctrl-C) while `git worktree add` was still running left that worktree's record
+  behind (listed as prunable by `git worktree list`), because the worktree was noted only after the add returned.
+  It is now noted before the add; a half-made worktree's folder is deleted and its record removed. A record that
+  still cannot be removed is named on stderr with the command to remove it. The test that sent SIGTERM now waits
+  for the command to start (a marker file) instead of polling `git worktree list`, which can itself fail while
+  the add is writing the record.
+
+### Known limits
+- Done-when boxes are judged by exit code. A test runner whose output the checker cannot read (for example
+  `node --test` with its default reporter) is not counted there; put the project's test command in `init --run`,
+  which counts tests.
+- `compare` cannot see a failure the command itself hides (for example `|| true`) when both versions print the
+  same output.
+- The rule picker reads English sentence patterns and can miss a rule said indirectly; add it with
+  `check rules add`.
+- Listed in `references/on-demand.md` under "Known limits".
+
 ### Prompt-log privacy (Claude Code hooks)
 - `.anti-sabotage/requests.md` is added to `.git/info/exclude` before anything is written; if that fails, or the
   file is tracked by git, a symbolic link or outside the project, the message is not saved and a warning is shown.

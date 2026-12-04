@@ -941,9 +941,42 @@ def _other_worktrees(root: Path):
     return dirty, unreadable
 
 
+def _remote_of(base: str, remotes: list):
+    """The remote a base names (`upstream/main` -> upstream), the longest matching name; None for `main`."""
+    named = [r for r in remotes if base.startswith(r + "/")]
+    return max(named, key=len) if named else None
+
+
+def _fetch(root: Path, remote: str, fetch_timeout) -> None:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password prompt
+    # --prune: a branch deleted on the remote is dropped here too, never compared as a stale copy.
+    code, out = _run(["git", "fetch", "--quiet", "--prune", remote], root, timeout=fetch_timeout, env=env)
+    if code == 0:
+        return
+    # A fetch also fails when the local repository cannot be read (a corrupt index, say): name that,
+    # not the connection. `git status` reads the index; if it fails too, the local repo is the problem.
+    local = subprocess.run(["git", "status", "--porcelain", "-uno"], cwd=root, capture_output=True, **TEXT)
+    if local.returncode != 0:
+        errs = [ln for ln in local.stderr.splitlines() if ln.strip()]
+        why = next((ln for ln in errs if ln.startswith("fatal:")),
+                   errs[0] if errs else f"exit {local.returncode}")
+        raise SetupError(f"could not read the local git repository, base not checked ({why}). "
+                         "Fix the repository (for example: git status shows the error) and run again.")
+    said = [ln for ln in out.splitlines() if ln.strip()]
+    why = (f"no answer after {fetch_timeout}s" if code is None
+           else next((ln for ln in said if ln.startswith("fatal:")), said[0] if said else f"exit {code}"))
+    raise SetupError(f"could not check: could not fetch {remote}: could not reach the remote, base not checked "
+                     f"({why}). Fix the connection and run again; --no-fetch checks the last fetched copy "
+                     "instead.")
+
+
 def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) -> dict:
-    """The race check. The base is --base, else the recorded base, else the branch's upstream (then the
-    remote's default branch is checked too). With no setup here nothing is recorded, so nothing is written.
+    """The race check, used by `git`, `done` and `status` alike. The base is --base, else the recorded base,
+    else the branch's upstream (then the remote's default branch is checked too), else the remote's default
+    branch. None of them: "could not check: no base branch". With no setup here nothing is written.
+
+    The remote fetched is the one the base names (`upstream/main`: upstream), the upstream's own remote, or
+    origin for a plain branch name (`main`).
 
     One rule for BEHIND everywhere: after the fetch, a base with commits that are not in HEAD is BEHIND,
     whatever was recorded or accepted."""
@@ -951,42 +984,36 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
     set_up = (root / STATE_DIR / STATE_FILE).exists()
     state = load_state(root) if set_up else {"base": None}
     recorded_base = state["base"] or {}
-    upstream = None
-    if not base and not recorded_base.get("branch"):
-        found = _upstream(root)
-        if found is None:
-            if set_up:
-                raise SetupError(f"No base branch recorded, and no upstream branch for the current branch. "
-                                 f"Record one: {cmd('accept-base --base main')}  (or pass --base)")
-            raise SetupError("could not check: no upstream branch for the current branch, and no setup here "
-                             "to name a base. Set one (git push -u origin <branch>) or pass --base <branch>.")
-        remote, upstream = found
-        base = upstream
+    remotes = git(root, "remote").split()
+    upstream = remote = None
+    want_fetch = fetch
     base = base or recorded_base.get("branch")
-    if upstream is not None:
-        has_origin = remote is not None
+    if base:
+        remote = _remote_of(base, remotes) or ("origin" if "origin" in remotes else None)
     else:
-        remote = "origin"
-        has_origin = "origin" in git(root, "remote").split()
+        found = _upstream(root)
+        if found is not None:
+            remote, upstream = found
+            base = upstream
+        else:
+            # No upstream: the branch this will likely merge into, the remote's default branch.
+            remote = "origin" if "origin" in remotes else (remotes[0] if len(remotes) == 1 else None)
+            if remote is not None and fetch:
+                _fetch(root, remote, fetch_timeout)
+            base = _default_branch(root, remote) if remote is not None else None
+            if base is None:
+                if set_up:
+                    raise SetupError("could not check: no base branch (none recorded, no upstream branch for the "
+                                     "current branch, no remote default branch). Record one: "
+                                     f"{cmd('accept-base --base main')}  (or pass --base)")
+                raise SetupError("could not check: no upstream branch for the current branch, no remote default "
+                                 "branch, and no setup here to name a base (could not check: no base branch). "
+                                 "Set one (git push -u origin <branch>) or pass --base <branch>.")
+            fetch = False  # fetched above
+    has_origin = remote is not None
+    refreshed = want_fetch and has_origin
     if fetch and has_origin:
-        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}  # never wait for a password prompt
-        # --prune: a branch deleted on the remote is dropped here too, never compared as a stale copy.
-        code, out = _run(["git", "fetch", "--quiet", "--prune", remote], root, timeout=fetch_timeout, env=env)
-        if code != 0:
-            # A fetch also fails when the local repository cannot be read (a corrupt index, say): name that,
-            # not the connection. `git status` reads the index; if it fails too, the local repo is the problem.
-            local = subprocess.run(["git", "status", "--porcelain", "-uno"], cwd=root, capture_output=True, **TEXT)
-            if local.returncode != 0:
-                errs = [ln for ln in local.stderr.splitlines() if ln.strip()]
-                why = next((ln for ln in errs if ln.startswith("fatal:")),
-                           errs[0] if errs else f"exit {local.returncode}")
-                raise SetupError(f"could not read the local git repository, base not checked ({why}). "
-                                 "Fix the repository (for example: git status shows the error) and run again.")
-            said = [ln for ln in out.splitlines() if ln.strip()]
-            why = (f"no answer after {fetch_timeout}s" if code is None
-                   else next((ln for ln in said if ln.startswith("fatal:")), said[0] if said else f"exit {code}"))
-            raise SetupError(f"could not reach the remote, base not checked ({why}). Fix the "
-                             "connection and run again; --no-fetch checks the last fetched copy instead.")
+        _fetch(root, remote, fetch_timeout)
     if upstream is not None and not _has_ref(root, upstream):
         raise SetupError(f"could not check: upstream branch {upstream} no longer exists. Push this branch "
                          "again (git push -u <remote> <branch>) or pass --base <branch>.")
@@ -1020,7 +1047,7 @@ def git_state(root: Path, base=None, fetch=True, fetch_timeout=FETCH_TIMEOUT) ->
     behind = int(git(root, "rev-list", "--count", f"HEAD..{ref}") or 0)
     return {
         "base": base, "ref": ref, "recorded": recorded, "current": current,
-        "refreshed": fetch and has_origin, "has_origin": has_origin, "set_up": set_up,
+        "refreshed": refreshed, "has_origin": has_origin, "set_up": set_up,
         "upstream": upstream, "moved": moved, "behind": behind,
         "accepted": bool(recorded is not None and recorded_base.get("accepted")),
         "default_ref": default_ref, "behind_default": behind_default, "default_unchecked": default_unchecked,
@@ -1182,8 +1209,10 @@ def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
     try:
         for name, ref, commit in commits:
             wt = tmp / name
-            git(root, "worktree", "add", "--detach", "--quiet", str(wt), commit)
+            # Noted before the add: `worktree add` writes its record before it returns, so a stop (SIGTERM,
+            # Ctrl-C) during the add must still remove it.
             made.append(wt)
+            git(root, "worktree", "add", "--detach", "--quiet", str(wt), commit)
             code, out, cannot = _launch(argv, shell, wt, timeout=timeout)
             if cannot:
                 raise SetupError(f"could not check: {cannot}.")
@@ -1194,11 +1223,29 @@ def compare(root: Path, command: str, refs, timeout: int = 600) -> list:
                             "output": _normalize(out, wt), "failures": reported_failures(out),
                             "tests": count_tests(out)})
     finally:
-        # Remove only the worktrees made here; other worktrees' records are the user's.
-        for wt in made:
-            git(root, "worktree", "remove", "--force", str(wt), check=False)
-        shutil.rmtree(tmp, ignore_errors=True)
+        _remove_worktrees(root, made, tmp)
     return results
+
+
+def _remove_worktrees(root: Path, made: list, tmp: Path) -> None:
+    """Remove only the worktrees made here (folder and git's record); other worktrees' records are the
+    user's, so there is no `git worktree prune`. A worktree stopped half-way through `worktree add` (no .git
+    file yet) cannot be removed by git: its folder is deleted first, then git removes the record. A record
+    still listed afterwards is named, never left silently."""
+    def remove(wt):
+        return subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=root,
+                              capture_output=True).returncode == 0
+    for wt in made:
+        if not remove(wt) and wt.exists():
+            shutil.rmtree(wt, ignore_errors=True)
+            remove(wt)
+    shutil.rmtree(tmp, ignore_errors=True)
+    listed = git(root, "worktree", "list", "--porcelain", check=False)
+    left = [ln[len("worktree "):] for ln in listed.splitlines() if ln.startswith("worktree ")
+            and any(Path(ln[len("worktree "):]).resolve() == wt.resolve() for wt in made)]
+    for path in left:
+        print(f"anti-sabotage: NOTE: could not remove the temporary worktree {path}; remove it with: "
+              f"git worktree remove --force \"{path}\"  (or git worktree prune)", file=sys.stderr)
 
 
 def _cmd_compare(root, a):
@@ -1794,27 +1841,40 @@ def _test_folder(root: Path, state: dict):
     return folder, None, None
 
 
+def _not_a_git_repo(root: Path) -> bool:
+    r = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=root, capture_output=True, **TEXT)
+    return r.returncode != 0 and "not a git repository" in r.stderr
+
+
+def _base_check(root: Path, fetch: bool):
+    """The base part of `done` and `status`: the same git_state as `git`. (lines, problem found, what could
+    not be checked or None). A setup with no recorded base still checks the upstream or default branch."""
+    if _not_a_git_repo(root):
+        return (["not a git repository: there is no base branch here (copies of this folder made elsewhere "
+                 "are not seen)."], False, None)
+    try:
+        st = git_state(root, fetch=fetch)
+    except SetupError as e:
+        return [str(e)], False, "the base could not be checked"
+    lines, problem = _git_lines(st)
+    parts = _git_unchecked(st)
+    if parts:
+        lines.append("could not check: " + "; ".join(parts))
+        return lines, problem, "part of the base check (" + "; ".join(parts) + ")"
+    return lines, problem, None
+
+
 def _cmd_done(root, a):
     state = load_state(root)
     failed, unchecked, alerts, review = [], [], [], []
-    print("1. Base branch")
-    if not state["base"]:
-        print("   no base recorded (skipped)")
-    else:
-        try:
-            st = git_state(root, fetch=not a.no_fetch)
-            lines, problem = _git_lines(st)
-            parts = _git_unchecked(st)
-            if parts:
-                lines.append("could not check: " + "; ".join(parts))
-                unchecked.append("part of the base check (" + "; ".join(parts) + ")")
-        except SetupError as e:  # could not check: not a pass, and not a found problem either
-            lines, problem = [str(e)], False
-            unchecked.append("the base could not be checked")
-        print("\n".join(f"   {ln}" for ln in lines))
-        if problem:
-            failed.append("the base check failed")
-            alerts += [f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))]
+    print("1. Base branch (found as `git` finds it: the recorded base, else the upstream, else the default branch)")
+    lines, problem, cannot = _base_check(root, fetch=not a.no_fetch)
+    print("\n".join(f"   {ln}" for ln in lines))
+    if cannot:  # could not check: not a pass, and not a found problem either
+        unchecked.append(cannot)
+    if problem:
+        failed.append("the base check failed")
+        alerts += [f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))]
     print("2. Tests (the command locked at setup, run from the folder it was set up in)")
     results = {}  # (command, folder) -> exit code: a Done-when box with the same run is not re-run
     test_cmd = state.get("test_cmd")
@@ -1969,20 +2029,12 @@ def _cmd_status(root, a):
         if lines:
             problem = True
             _alert(root, *[f"drift: {ln}" for ln in lines])
-    if state["base"]:
-        try:
-            st = git_state(root, fetch=not a.no_fetch)
-            lines, moved = _git_lines(st)
-            parts = _git_unchecked(st)
-            if parts:
-                lines.append("could not check: " + "; ".join(parts))
-                unchecked = True
-        except SetupError as e:
-            lines, moved, unchecked = [str(e)], False, True
-        print("Base: " + "\n  ".join(lines))
-        if moved:
-            problem = True
-            _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))])
+    lines, moved, cannot = _base_check(root, fetch=not a.no_fetch)
+    print("Base: " + "\n  ".join(lines))
+    unchecked = bool(cannot)
+    if moved:
+        problem = True
+        _alert(root, *[f"git: {ln}" for ln in lines if ln.startswith(("MOVED", "BEHIND", "OVERLAP"))])
     if state.get("alerts"):
         print("Checks that failed since the last passing done: " + "; ".join(state["alerts"]))
     print(where())

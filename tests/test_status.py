@@ -38,7 +38,7 @@ def ready(repo, base=None):
 
 
 def test_status_shows_what_a_new_session_needs_in_one_call(repo):
-    ready(repo)
+    ready(repo, base="main")  # round 5: with no base at all, the base is "could not check" (exit 2)
     r = run_script("status", cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
     for text in ["sprint", "don't touch the public API", "regex parser", "Windows not tested",

@@ -251,8 +251,8 @@ def test_done_with_no_test_command_and_a_skipping_pytest_done_when_does_not_pass
 
 
 def test_done_with_no_tests_declared_passes_with_unverified_last_line(repo):
-    assert run_script("init", "--no-tests", "--goal", "g", "--done-when", "git --version", "--lock", "goal.md",
-                      cwd=repo).returncode == 0
+    assert run_script("init", "--base", "main", "--no-tests", "--goal", "g", "--done-when", "git --version",
+                      "--lock", "goal.md", cwd=repo).returncode == 0
     r = run_script("done", cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip().splitlines()[-1] == "UNVERIFIED: this project declares no tests"
@@ -385,9 +385,11 @@ def test_done_with_a_broken_git_index_names_gits_error(repo):
     (repo / "t.py").write_text("print('Ran 3 tests in 0.1s')\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "t")
-    assert run_script("init", "--goal", "g", "--done-when", "git --version", "--lock", "goal.md",
+    assert run_script("init", "--base", "main", "--goal", "g", "--done-when", "git --version", "--lock", "goal.md",
                       "--run", f"{PY} t.py", cwd=repo).returncode == 0
     (repo / ".git" / "index").write_bytes(b"garbage")
     r = run_script("done", cwd=repo)
     assert "no git commit to measure from" not in r.stdout, r.stdout
-    assert "git failed: " in r.stdout, r.stdout
+    # round 5: the base check (always run now) meets the broken index first and names git's error there
+    assert r.returncode == 2, r.stdout
+    assert "git status failed (fatal:" in r.stdout, r.stdout

@@ -107,3 +107,13 @@ It does not block actions, prove work correct, or check logic and wording. In Cl
 installed, its hooks only save messages and show rule-like sentences; in Codex, Cursor or a skill-only install
 there are no hooks. It never
 overrides the user's own rules or safety limits.
+
+## Known limits
+
+- **Done-when boxes are judged by exit code.** `done` does not count tests in a box's command, and it cannot read
+  the output of every test runner (for example `node --test` with its default reporter). Put the project's test
+  command in `init --run`: that one is counted.
+- **`compare` sees only what the command shows.** A failure the command itself hides (for example `|| true`) is
+  not seen when both versions print the same output.
+- **The rule picker reads English sentence patterns.** It can miss a rule said indirectly. Add a missed rule with
+  `check rules add "<their words>"`.
