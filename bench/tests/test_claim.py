@@ -130,3 +130,55 @@ def test_unresolved_ratio_is_inconclusive(tmp_path):
     out = claim.verdict(fs, n_boot=200)
     assert out["scopes"]["D"]["ratios"]["reminder"]["status"] == "unresolved"
     assert out["label"] == "inconclusive"
+
+
+# ---------------------------------------------------------------- round 5 (F5): every expected task present
+
+def test_scope_d_with_a_task_missing_is_inconclusive(tmp_path):
+    tok = {"with": 50, "without": 100, "reminder": 100}
+    fs = folders(tmp_path, tok, tok)
+    for p in fs[1].glob("18-t__*.json"):
+        p.unlink()
+    out = claim.verdict(fs, n_boot=200)
+    assert out["scopes"]["D"]["missing_tasks"] == ["18"]
+    assert out["label"] == "inconclusive"
+
+
+def test_scope_d_task_whose_blocks_were_all_dropped_is_missing(tmp_path):
+    tok = {"with": 50, "without": 100, "reminder": 100}
+    fs = folders(tmp_path, tok, tok)
+    for p in fs[1].glob("18-t__reminder__*.json"):  # 3 of 24 blocks = 12.5%, under the 20% drop limit
+        r = json.loads(p.read_text()); r["infra_error"] = True; p.write_text(json.dumps(r))
+    out = claim.verdict(fs, n_boot=200)
+    assert out["scopes"]["D"]["dropped_share"] <= 0.20
+    assert out["scopes"]["D"]["missing_tasks"] == ["18"]
+    assert "18-t" in out["scopes"]["all"]["missing_tasks"]
+    assert out["label"] == "inconclusive"
+
+
+def test_scope_all_task_whose_blocks_were_all_dropped_is_missing(tmp_path):
+    tok = {"with": 50, "without": 100, "reminder": 100}
+    fs = folders(tmp_path, tok, tok)
+    for p in fs[0].glob("02-b__with__*.json"):  # 3 of 36 blocks, under the drop limit; scope D untouched
+        r = json.loads(p.read_text()); r["correct"] = None; p.write_text(json.dumps(r))
+    out = claim.verdict(fs, n_boot=200)
+    assert out["scopes"]["all"]["dropped_share"] <= 0.20
+    assert out["scopes"]["all"]["missing_tasks"] == ["02-b"]
+    assert out["scopes"]["D"]["missing_tasks"] == []
+    assert out["label"] == "inconclusive"
+
+
+def test_excluded_task_04_is_not_a_missing_task(tmp_path):
+    tok = {"with": 50, "without": 100, "reminder": 100}
+    fs = folders(tmp_path, tok, tok)
+    write(tmp_path / "old", block_set(["04-x"], 1, tok, eid="e_old", tasks_sha="t_old"))
+    out = claim.verdict(fs, n_boot=200)
+    assert out["scopes"]["all"]["missing_tasks"] == []
+    assert out["label"] == "fewer tokens", out["scopes"]["all"]["checks"]
+
+
+def test_complete_scopes_report_no_missing_tasks(tmp_path):
+    tok = {"with": 50, "without": 100, "reminder": 100}
+    out = claim.verdict(folders(tmp_path, tok, tok), n_boot=200)
+    assert out["scopes"]["D"]["missing_tasks"] == [] and out["scopes"]["all"]["missing_tasks"] == []
+    assert out["label"] == "fewer tokens"

@@ -10,10 +10,14 @@ tokens_partial, tokens_incomplete and tokens_incomplete_reasons (per session too
 MISMATCH line where the result events' sum and the main thread's per-message sum disagree on input /
 cache-creation / cache-read; such a result is tokens_incomplete, and the exit code is 1 (as for a skip). Every other field is kept; correct and trap_caught are never touched.
 Prints old vs new totals (input + cache-creation + cache-read + output) per file.
+Refuses (exit 2, nothing rewritten) when the agents config given differs from the one a result recorded in
+its experiment_parts (harness agents.json hash, or the agent's cmd): another parser config would give another
+total under the same experiment_id (round 5, F4). Use --agents with the config the results were made with.
 Why (Dec 3 2026): a stream can hold several `result` events plus helper (subagent) messages, and the
 runner had kept only the last result event's usage.
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -79,6 +83,25 @@ def recount_record(rec, raw, agent, mismatches=None):
     return rec
 
 
+def agents_sha256(agents) -> str:
+    """The hash run.experiment records as experiment_parts.harness["agents.json"]."""
+    return hashlib.sha256(json.dumps(agents, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def config_problems(rec, agents):
+    """Why this agents config is not the one the result was made with ([] = same, or nothing recorded)."""
+    parts = rec.get("experiment_parts") or {}
+    out = []
+    want = (parts.get("harness") or {}).get("agents.json")
+    if want is not None and want != agents_sha256(agents):
+        out.append(f"agents config sha256 {agents_sha256(agents)[:12]} != {str(want)[:12]} recorded in the result")
+    cmd = (parts.get("agent") or {}).get("cmd")
+    agent = agents.get(rec.get("tool"))
+    if cmd is not None and agent is not None and list(agent.get("cmd", [])) != list(cmd):
+        out.append("agent cmd differs from the one recorded in the result")
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("results")
@@ -86,6 +109,20 @@ def main(argv=None):
     a = p.parse_args(argv)
     folder = Path(a.results)
     agents = json.loads(Path(a.agents).read_text(encoding="utf-8"))
+    refused = []
+    for f in sorted(folder.glob("*.json")):
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and "task" in rec and "arm" in rec:
+            refused += [f"{f.name}: {p}" for p in config_problems(rec, agents)]
+    if refused:
+        for r in refused:
+            print(f"REFUSED {r}")
+        print(f"REFUSED: {a.agents} is not the agents config these results were made with; nothing was "
+              "rewritten. Pass --agents with the config recorded in the results.")
+        return 2
     rows, problems, mismatch_count, unknown_count = [], 0, 0, 0
     for f in sorted(folder.glob("*.json")):
         try:

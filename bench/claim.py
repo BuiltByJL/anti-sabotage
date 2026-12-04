@@ -11,8 +11,10 @@ reminder), using only the blocks summarize.claim_ratios uses:
   correct rate = correct runs / runs;  wrong early stops = runs with correct False, not timed out and no
   session skipped (the agent ended on its own with a wrong result).
 "fewer tokens": in both scopes, for both controls: ratio resolved, point <= 0.90, ci_high < 1.00, with's
-  correct rate >= the control's, with's wrong early stops <= the control's, and the scope dropped <= 20% of
-  its blocks.
+  correct rate >= the control's, with's wrong early stops <= the control's, the scope dropped <= 20% of
+  its blocks, and no expected task is missing (round 5, F5): scope D needs each of tasks 17-24 with at least
+  one used block; scope "all" needs every task in the folders' results (excluded tasks such as 04 aside) with
+  at least one used block. The missing ones are listed per scope in missing_tasks.
 "more tokens": for any control in any scope, the ratio is resolved and ci_low > 1.00 (wins over "fewer").
 Anything else: "inconclusive". Comparisons use unrounded numbers. Prints JSON; exit 2 if REFUSED.
 """
@@ -63,6 +65,15 @@ def _early_stop(r):
             and not any(s.get("skipped") for s in (r.get("sessions") or [])))
 
 
+def _missing(records, tasks, used_tasks):
+    """Expected tasks without a used block: scope D the prefixes 17..24; scope all every task in the results
+    that is not excluded (summarize.EXCLUDED_TASKS)."""
+    if tasks is not None:
+        return [p for p in tasks if not any(str(t).startswith(p) for t in used_tasks)]
+    expected = sorted({str(r["task"]) for r in records if not summarize.excluded(r)})
+    return [t for t in expected if t not in set(map(str, used_tasks))]
+
+
 def _scope(records, tasks, n_boot, seed):
     res = summarize.claim_ratios(records, tasks, controls=CONTROLS, n_boot=n_boot, seed=seed)
     dropped = {(t, rep) for t, rep, _ in res["blocks_dropped"]}
@@ -91,7 +102,8 @@ def _scope(records, tasks, n_boot, seed):
                                 and w["correct_rate"] >= k["correct_rate"]),
             "early_stops_ok": w["wrong_early_stops"] <= k["wrong_early_stops"],
         }
-    return {"tasks": res["tasks"], "blocks_used": res["blocks_used"], "blocks_dropped": res["blocks_dropped"],
+    return {"tasks": res["tasks"], "missing_tasks": _missing(records, tasks, res["tasks"]),
+            "blocks_used": res["blocks_used"], "blocks_dropped": res["blocks_dropped"],
             "dropped_share": share, "ratios": res["ratios"], "arms": arms, "checks": checks}
 
 
@@ -99,7 +111,7 @@ def verdict(folders, n_boot=10000, seed=summarize.CLAIM_SEED):
     records = _load(folders)
     scopes = {name: _scope(records, tasks, n_boot, seed) for name, tasks in SCOPES.items()}
     more = [f"{s}/{c}" for s, v in scopes.items() for c in CONTROLS if v["checks"][c]["interval_above_1"]]
-    fewer = all(v["dropped_share"] <= MAX_DROPPED
+    fewer = all(v["dropped_share"] <= MAX_DROPPED and not v["missing_tasks"]
                 and all(all(ch[k] for k in ("resolved", "point_ok", "interval_below_1", "correct_rate_ok",
                                             "early_stops_ok")) for ch in v["checks"].values())
                 for v in scopes.values())

@@ -58,7 +58,7 @@ FIELDS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_token
 
 def _events(text):
     idx = 0
-    for line in text.splitlines():
+    for line in text.split("\n"):  # "\n" only: splitlines also splits on U+2028 inside JSON (round 5, F2a)
         line = line.strip()
         if not line.startswith("{"):
             continue

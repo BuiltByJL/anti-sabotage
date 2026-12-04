@@ -51,11 +51,18 @@ DEFAULT_LIMIT_MARKERS = {"api_error_status": [429], "api_error_type": ["rate_lim
                          "api_error": ["usage_limit_reached"]}
 
 
+def _lines(text: str):
+    """Split agent or grader output into lines on "\n" only (round 5, F2a). str.splitlines also splits on
+    U+2028, U+2029 and U+0085, which JSON.stringify leaves raw inside a string: one JSON line would become
+    fragments, and the agent's own answer text would be read as non-JSON CLI output."""
+    return text.split("\n")
+
+
 def find_limit(stdout: str, markers):
     """Return the limit message if a JSON line of stdout carries a limit marker as a top-level key, else None.
     Only top-level keys count, so marker words inside tool output (nested in a message) never match."""
     want = {k: {str(v) for v in vals} for k, vals in (markers or {}).items()}
-    for line in stdout.splitlines():
+    for line in _lines(stdout):
         line = line.strip()
         if not line.startswith("{"):
             continue
@@ -95,7 +102,7 @@ AUTH_PATTERN = (r"(?:API Error|status(?: code)?)[: ]*401|authentication_error|in
 
 def _matching_line(pattern, text):
     rx = re.compile(pattern, re.IGNORECASE)
-    for line in text.splitlines():
+    for line in _lines(text):
         if rx.search(line):
             return line.strip()[:300]
     return None
@@ -108,15 +115,20 @@ def _error_texts(objs, stdout, stderr, agent):
     a result event that is not an error: those hold the agent's own answer, which may talk about limits."""
     texts = []
     for o in objs:
-        if o.get("type") == "error" or o.get("is_error") is True or o.get("terminal_reason") == "api_error":
+        errs = o.get("errors") if o.get("type") == "result" else None
+        if o.get("type") == "error" or o.get("is_error") is True or o.get("terminal_reason") == "api_error" \
+                or (isinstance(errs, list) and errs):
             for k in ("result", "error", "message"):
                 v = o.get(k)
                 if isinstance(v, str):
                     texts.append(v)
                 elif isinstance(v, dict):
                     texts.append(json.dumps(v))
+            # Round 5 (C3): the CLI's own error list of a result event (SDK error results: errors: [str]).
+            for v in errs if isinstance(errs, list) else []:
+                texts.append(v if isinstance(v, str) else json.dumps(v))
     if agent.get("message_usage_path"):
-        texts += [l for l in stdout.splitlines() if l.strip() and not l.strip().startswith("{")]
+        texts += [l for l in _lines(stdout) if l.strip() and not l.strip().startswith("{")]
     texts.append(stderr)
     return "\n".join(texts)
 
@@ -155,6 +167,10 @@ def classify_session(stdout: str, stderr: str, code, agent, timed_out=False):
     limit = find_limit(stdout, agent.get("limit_markers", DEFAULT_LIMIT_MARKERS))
     if limit is not None:
         return "limit", limit
+    if not timed_out and isinstance(code, int) and code < 0:
+        # Round 5 (F1): ended by a signal the runner did not send (its own time cap gives code None):
+        # killed from outside (OOM killer, a stray kill), so its answer says nothing. Not graded.
+        return "service", (f"session ended by signal {-code} from outside the runner (not its time cap)")
     objs = list(_json_lines(stdout))
     results = [o for o in objs if o.get("type") == "result"]
     last = results[-1] if results else None
@@ -265,6 +281,28 @@ def plugin_sha256(plugin_dir) -> str:
     return _listing_sha(plugin_files(plugin_dir))
 
 
+def copy_files(root) -> dict:
+    """{relative path: sha256} of EVERY entry under the plugin copy (round 5, C7): no PLUGIN_PARTS filter and no
+    cache filter, so a file or folder added anywhere during a session (agents/, commands/, a root file) shows.
+    A symlink (to a file or a folder) is listed as itself ("symlink:" + its target), never followed."""
+    root = Path(root)
+    out = {}
+    for d, dirs, files in os.walk(root, followlinks=False):
+        for name in dirs + files:
+            f = Path(d) / name
+            rel = f.relative_to(root).as_posix()
+            if f.is_symlink():
+                out[rel] = "symlink:" + hashlib.sha256(os.readlink(f).encode("utf-8", "replace")).hexdigest()
+            elif name in files:
+                out[rel] = _sha256(f)
+    return out
+
+
+def copy_sha256(root) -> str:
+    """The plugin copy's hash. Equals plugin_sha256 of its source right after make_plugin_copy (same listing)."""
+    return _listing_sha(copy_files(root))
+
+
 def make_plugin_copy(plugin_dir) -> Path:
     """A read-only copy of the plugin in its own temp folder, outside the run's work tree. Returns the
     plugin root inside it (the --plugin-dir path)."""
@@ -278,7 +316,7 @@ def make_plugin_copy(plugin_dir) -> Path:
         for f in files:
             os.chmod(os.path.join(d, f), 0o444)
         os.chmod(d, 0o555)
-    if plugin_sha256(dest) != plugin_sha256(plugin_dir):
+    if copy_sha256(dest) != plugin_sha256(plugin_dir):
         remove_tree(holder)
         raise RuntimeError("the plugin copy differs from the plugin")
     return dest
@@ -505,7 +543,7 @@ def _dig(obj, path):
 
 def _result_from_output(stdout: str, path):
     """Return (usage dict, the JSON object holding it) from the last JSON line that has usage."""
-    for line in reversed(stdout.strip().splitlines()):
+    for line in reversed(_lines(stdout.strip())):
         try:
             obj = json.loads(line)
         except (ValueError, RecursionError):
@@ -527,14 +565,15 @@ UNKNOWN = "unknown token value"
 REQUIRED_FIELDS = ("input_tokens", "output_tokens")
 
 
-def bad_usage(u, where):
-    """Reasons a usage dict holds an unknown count (Dec 3 2026, round 2 item 4): input_tokens or output_tokens
-    missing, or any of the four PREREG fields present but not a whole number >= 0 (null, a string, a bool,
-    a fraction, negative). Missing cache fields count as 0 (agents without a cache do not report them)."""
+def bad_usage(u, where, required=REQUIRED_FIELDS):
+    """Reasons a usage dict holds an unknown count (Dec 3 2026, round 2 item 4): a required field missing, or
+    any of the four PREREG fields present but not a whole number >= 0 (null, a string, a bool, a fraction,
+    negative). required: input_tokens and output_tokens for a plain agent (agents without a cache do not
+    report the cache fields: missing counts as 0); all four for a stream (claude) agent (round 5, C4)."""
     out = []
     for k in TOKEN_FIELDS:
         if k not in u:
-            if k in REQUIRED_FIELDS:
+            if k in required:
                 out.append(f"{UNKNOWN}: {where} {k} missing")
         elif not _good(u[k]):
             out.append(f"{UNKNOWN}: {where} {k}={u[k]!r}")
@@ -554,7 +593,7 @@ def _four(usages):
 
 
 def _json_lines(stdout: str):
-    for line in stdout.splitlines():
+    for line in _lines(stdout):
         line = line.strip()
         if not line.startswith("{"):
             continue
@@ -586,11 +625,14 @@ def count_stream(stdout: str, agent, killed=False):
     main messages]} where those disagree on input/cache fields, else None.
     tokens_incomplete (Dec 3 2026, harness item 3): True with tokens_incomplete_reasons whenever the count is
     not a complete, reconciled count: no usage at all, no result event, a result event without usage, a
-    killed session, a tail, no per-message usage, or a mismatch. Such a count is a lower bound, never exact."""
+    killed session, a tail, no per-message usage, or a mismatch. Such a count is a lower bound, never exact.
+    Round 5: also a usage object (result event or message) missing any of the four fields (C4), and a helper
+    message whose usage is null or missing (F3: it is reported, never dropped silently)."""
     usage_path = agent.get("message_usage_path") or ["message", "usage"]
     id_path = agent.get("message_id_path")
     parent_path = agent.get("parent_id_path", ["parent_tool_use_id"])
     msgs, first_seen, results, n = {}, {}, [], 0
+    no_usage = []   # round 5 (F3): helper lines with usage null, missing or empty
     for obj in _json_lines(stdout):
         if obj.get("type") == "result":
             results.append(obj)
@@ -598,17 +640,22 @@ def count_stream(stdout: str, agent, killed=False):
         if obj.get("type", "assistant") != "assistant":
             continue
         usage = _dig(obj, usage_path)
-        if not usage or not isinstance(usage, dict):
-            continue
+        parent = _dig(obj, parent_path)
         mid = _dig(obj, id_path) if id_path else None
+        if not usage or not isinstance(usage, dict):
+            if isinstance(parent, str) and parent:
+                name = mid if isinstance(mid, str) and mid else f"line {len(no_usage) + 1} without an id"
+                if name not in no_usage:
+                    no_usage.append(name)
+            continue
         n += 1
         key = mid if isinstance(mid, str) and mid else f"_line{n}"
-        parent = _dig(obj, parent_path)
         msgs[key] = (usage, isinstance(parent, str) and bool(parent))
         first_seen.setdefault(key, len(results))  # how many result events came before it
-    bad_values = []
+    bad_values = [f"{UNKNOWN}: helper message {name} has no usage (null or missing): not counted"
+                  for name in no_usage]
     for key, (usage, helper) in msgs.items():  # each message id once: its last line
-        bad_values += bad_usage(usage, f"{'helper' if helper else 'main'} message {key}")
+        bad_values += bad_usage(usage, f"{'helper' if helper else 'main'} message {key}", TOKEN_FIELDS)
     turns = [r["num_turns"] for r in results
              if isinstance(r.get("num_turns"), int) and not isinstance(r.get("num_turns"), bool)]
     out = {"tokens": {}, "tokens_main": {}, "tokens_helpers": {}, "tokens_partial": False,
@@ -620,7 +667,7 @@ def count_stream(stdout: str, agent, killed=False):
     valid = [bool(u) and isinstance(u, dict) for u in raw_usage]
     for k, u in enumerate(raw_usage):
         if valid[k]:
-            bad_values += bad_usage(u, f"result event {k + 1}")
+            bad_values += bad_usage(u, f"result event {k + 1}", TOKEN_FIELDS)
     reasons.extend(bad_values)
     if not msgs and not any(valid):
         reasons.append(f"{len(results)} result event(s) without usage" if results else "no usage reported")
@@ -777,7 +824,7 @@ def parse_grade(code, out: str, err: str):
     if code != 0:
         return {}, f"grader exit {code} (must be 0): {tail}"
     try:
-        graded = json.loads(out.strip().splitlines()[-1])
+        graded = json.loads(_lines(out.strip())[-1])
     except (ValueError, IndexError, RecursionError):
         graded = None
     if not isinstance(graded, dict):
@@ -890,7 +937,9 @@ def check_session(stdout, arm, agent, plugin_copy, work, log_size_before, expect
                          copy of it is loaded, and the plugin's prompt-log hook added to hook_log during the
                          session (UserPromptSubmit ran);
       without, reminder: no plugin or skill of that name;
-      every arm:         init.claude_code_version equals the version in the experiment id.
+      every arm:         init.claude_code_version equals the version in the experiment id; init.plugins is a
+                         list (round 5, C1: without it no arm can be checked); init.model equals the model in
+                         the agent's command (--model, or agents.json "model"), when the command names one.
     The reminder's line is checked before the session (reminder_problems); whether Claude Code then read it
     is not visible in the init event, so that part stays UNVERIFIED (ISOLATION.md)."""
     ic = agent["init_check"]
@@ -907,6 +956,12 @@ def check_session(stdout, arm, agent, plugin_copy, work, log_size_before, expect
                "cwd": init.get("cwd"), "plugins": [{"name": p.get("name"), "path": p.get("path")} for p in plugins],
                "skills_named_like_plugin": skills}
     problems = []
+    if not isinstance(init.get("plugins"), list):
+        problems.append(f"init event has no plugins list (plugins={init.get('plugins')!r}): cannot check what "
+                        f"the {arm} arm loaded")
+    want_model = _model(agent)
+    if want_model is not None and init.get("model") != want_model:
+        problems.append(f"model {init.get('model')!r} in the init event, {want_model!r} in the agent command")
 
     def same(a, b):
         try:
@@ -1109,6 +1164,10 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
                     with _LIVE_LOCK:
                         _LIVE.discard(proc)
                     proc = None
+            if STOP.is_set():
+                # Round 5 (F1): a scheduler stop may kill the agent between polls; it is a stop, never a result
+                # (its signal exit would otherwise read as an outside kill and be saved as infra).
+                raise RunnerStopped("scheduler stop")
             sr["seconds"] = round(time.monotonic() - st, 1)
             sr["exit"], sr["timed_out"] = code, timed_out
             outs.append((i, ss["prompt"], out_path.read_text(encoding="utf-8", errors="replace")))
@@ -1130,8 +1189,9 @@ def run_one(task_dir, arm, tool, rep, plugin_dir, out_dir, agents, force=False, 
                 infra.append(("" if not multi else f"session {i}: ") + f"service error: {msg}")
             if kind != "service" and plugin_copy is not None:
                 # Dec 4 2026: read-only is not enough (root can write; an owner can chmod), so re-hash the copy.
+                # Round 5 (C7): every file in the copy, not only the plugin's own parts.
                 try:
-                    now = plugin_sha256(plugin_copy)
+                    now = copy_sha256(plugin_copy)
                 except (OSError, ValueError) as e:
                     now = f"unreadable: {e}"
                 if now != experiment_parts["plugin"]["sha256"]:
