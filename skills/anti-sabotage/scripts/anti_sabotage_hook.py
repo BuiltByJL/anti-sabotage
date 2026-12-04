@@ -31,7 +31,6 @@ LOCAL_ONLY = (f"/{STATE_DIR}/{REQUESTS}", f"/{STATE_DIR}/{RULES}")
 MAX_LINES = 25          # rule lines printed at session start
 MAX_CHARS = 1600        # about 400 tokens
 MAX_RULE_CHARS = 240    # one long sentence is cut, not dropped
-MAX_MESSAGE_CHARS = 20000
 
 _HEADER = re.compile(r"^## (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) UTC$")
 _RULE = re.compile(
@@ -41,8 +40,6 @@ _RULE = re.compile(
     r"off[- ]limits|leave .{1,40} alone|remember to|forbidden|stop (?:doing|using|adding))\b",
     re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
-_CODE_LINE = re.compile(r"^\s*(//|/\*|#!)|[{}]\s*$")  # code outside a ``` fence; bullets and indents are not code
-_TAG = re.compile(r"</?[a-zA-Z][^>]*>")
 
 
 def _now() -> str:
@@ -85,8 +82,6 @@ def capture(root: Path, message: str) -> None:
     message = message.replace("\r\n", "\n").strip()
     if not message:
         return
-    if len(message) > MAX_MESSAGE_CHARS:
-        message = message[:MAX_MESSAGE_CHARS] + " [cut]"
     # A line in the message that looks like an entry header would split it; indent it.
     message = "\n".join(" " + ln if _HEADER.match(ln) else ln for ln in message.split("\n"))
     folder = root / STATE_DIR
@@ -117,21 +112,30 @@ def read_requests(root: Path) -> list:
 
 def rule_sentences(text: str) -> list:
     """The sentences of one message that read as a standing rule, in the user's own words."""
-    out, fenced = [], False
-    for line in text.replace("\u2019", "'").split("\n"):
-        if line.strip().startswith("```"):
-            fenced = not fenced
+    # The one filter: text inside a ``` block that opens AND closes. Every other filter tried (questions, code-like
+    # lines, HTML tags, a word minimum, cutting long messages) hid real rules, so none is used: a stray line in the
+    # list costs little; a lost rule is a false all-clear.
+    lines = text.replace("\u2019", "'").split("\n")
+    fences = [i for i, ln in enumerate(lines) if _is_fence(ln)]
+    skip = set()
+    for a, b in zip(fences[0::2], fences[1::2]):  # an opener with no closer skips nothing
+        skip.update(range(a, b + 1))
+    out = []
+    for i, line in enumerate(lines):
+        if i in skip:
             continue
-        if fenced or _CODE_LINE.search(line):
-            continue
-        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", _TAG.sub("", line)).strip()
+        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", line).strip()
         for s in _SENTENCE_END.split(line):
             s = s.strip()
-            # No question filter: telling "Do this every time, ok?" from a question by pattern failed three times.
-            # A stray question in the list costs little; a lost rule is a false all-clear.
-            if len(s.split()) >= 2 and _RULE.search(s):
+            if s and _RULE.search(s):
                 out.append(s)
     return out
+
+
+def _is_fence(line: str) -> bool:
+    """A ``` line that opens or closes a block; ```inline``` code on one line is not one."""
+    s = line.strip()
+    return s.startswith("```") and "```" not in s[3:]
 
 
 def norm(text: str) -> str:

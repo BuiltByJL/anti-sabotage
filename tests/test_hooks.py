@@ -230,7 +230,7 @@ def test_bullets_nested_bullets_semicolons_and_question_tags_are_rules(tmp_path)
                   "Do not edit config.yaml;\nNever delete the db, ok?\n<b>Never</b> skip review.")
     out = start(tmp_path)
     for r in ["Never push to main.", "never touch prod", "Do not edit config.yaml;", "Never delete the db, ok?",
-              "Never skip review."]:
+              "<b>Never</b> skip review."]:  # fifth review: tags are kept as typed, never stripped
         assert r in out, (r, out)
 
 
@@ -318,3 +318,48 @@ def test_every_sentence_with_a_rule_word_shows_even_a_question(tmp_path):
 def test_a_sentence_without_a_rule_word_still_does_not_show(tmp_path):
     say(tmp_path, "What does this function do? Is it slow?")
     assert start(tmp_path) == ""
+
+
+
+# ---------- fifth review: only a closed ``` block is skipped; nothing else hides a rule ----------
+
+def test_an_unclosed_code_fence_does_not_hide_the_rest(tmp_path):
+    say(tmp_path, "Look:\n```\nNever delete prod data.")
+    say(tmp_path, "```pytest``` must always pass before you push.\nNever force-push to main.")
+    out = start(tmp_path)
+    for r in ["Never delete prod data.", "```pytest``` must always pass before you push.", "Never force-push to main."]:
+        assert r in out, (r, out)
+
+
+def test_a_closed_fence_after_an_inline_one_is_still_skipped(tmp_path):
+    say(tmp_path, "Run ```make``` always.\n```\n// never call this directly\n```\nThanks.")
+    out = start(tmp_path)
+    assert "Run ```make``` always." in out and "never call this directly" not in out
+
+
+def test_lines_ending_in_a_brace_or_starting_like_code_are_kept(tmp_path):
+    say(tmp_path, "Always wrap env names in {}\nNever deploy on Friday; see config {\n// never commit keys")
+    out = start(tmp_path)
+    for r in ["Always wrap env names in {}", "Never deploy on Friday; see config {", "// never commit keys"]:
+        assert r in out, (r, out)
+
+
+def test_angle_brackets_are_not_stripped(tmp_path):
+    say(tmp_path, "Use len<max. Never let count>limit.")
+    assert "Never let count>limit." in start(tmp_path)
+
+
+def test_a_long_message_is_kept_whole(tmp_path):
+    say(tmp_path, "Context: " + "lorem ipsum dolor. " * 2000 + "Never touch the billing table.")
+    assert "Never touch the billing table." in start(tmp_path)
+    assert "[cut]" not in (tmp_path / ".anti-sabotage" / "requests.md").read_text(encoding="utf-8")
+
+
+def test_a_one_word_rule_shows(tmp_path):
+    say(tmp_path, "Push to staging? Never!")
+    assert "Never!" in start(tmp_path)
+
+
+def test_the_sentence_after_a_question_is_read(tmp_path):
+    say(tmp_path, "Did we ever push to main? We never did.")
+    assert "We never did." in start(tmp_path)

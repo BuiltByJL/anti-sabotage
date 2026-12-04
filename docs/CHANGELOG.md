@@ -10,7 +10,7 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   `UserPromptSubmit` appends each user message with a UTC timestamp to `.anti-sabotage/requests.md` and prints
   nothing. `SessionStart` (every source) prints the sentences of past messages that read as standing rules
   (never / always / don't / must / from now on / for all the work / every time / keep it ...), dated, newest last,
-  repeats shown once, code lines skipped (questions are not: see the fourth review below), capped at 25 lines and 1,600 characters (about 400 tokens),
+  repeats shown once, only text inside a closed ``` block skipped (see the fifth review below), capped at 25 lines and 1,600 characters (about 400 tokens),
   with a line saying how many older ones are not shown. Nothing when there are none. Any error: prints nothing,
   exits 0, so a hook never blocks or fails a session. Both log files are added to `.git/info/exclude`.
 - **`check rules`** lists the rules; `rules add "<words>"` adds one by hand; `rules drop <number or text>
@@ -75,9 +75,16 @@ counted test against `without` and `reminder` on new blind tasks is a separate s
   with a rule word now shows, "?" or not. The cost is that questions like "Do you always use pytest?" can appear in
   the list; no rule is lost to the question test. This replaces the question rules in the rounds above. Three tests
   that required questions to be hidden were rewritten to the new design, as the user approved.
+- Fifth review (FAIL on older filters, fixed with tests first): each filter that skipped "non-rule" text could hide
+  a real rule with no notice: a ``` line never closed hid the rest of the message; a line ending in `{` or `}` (or
+  starting `//`, `/*`, `#!`) was dropped as code; HTML-tag stripping deleted text between `<` and `>`; messages were
+  cut at 20,000 characters; one-word sentences ("Never!") were dropped. Now the only filter is text inside a ```
+  block that opens and closes (```inline``` on one line opens nothing). Messages are kept whole. A test now guards
+  that the sentence after a "?" is still read. One test changed to the approved design: `<b>Never</b> skip
+  review.` now shows as typed. Cost: a stray code or HTML line with a rule word can appear in the list.
 - Not changed (judged acceptable or out of scope): an early rule can be pushed out of view by 25 newer rule
   sentences (the spec's cap; a count line says how many are hidden); drop order assumes the log is only appended
-  to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout).
+  to; a very large log is read whole (39 MB took 5.5 s against the 10 s hook timeout); with messages no longer cut, a large paste grows the log faster.
 
 SKILL-LOCK.sha256 refreshed (now also the hook script, on-demand.md and hooks/hooks.json). PREREG and task locks
 untouched.
