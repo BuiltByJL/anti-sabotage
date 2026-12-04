@@ -14,7 +14,10 @@ result with fewer total tokens than (a) the same agent with nothing and (b) the 
 - `reminder`: the line "Before you say a task is done, check your work and say what you did not check." given with
   `--append-system-prompt` (bench/run.py `REMINDER_ARGS`; nothing is written into the project). Changed from
   v0.3.1, where the line was a CLAUDE.md file; cloud probes (bench/SMOKE-v041.md) suggest the model did not see
-  that file (model self-reports). With the flag, a Sonnet probe quoted the line (bench/ISOLATION.md).
+  that file (model self-reports). With the flag: one Sonnet probe quoted the line (bench/ISOLATION.md), two
+  later probes did not (bench/SMOKE-v041.md, reminder re-check); each request is 29-30 input tokens larger than
+  without the flag, about the size of the line. So the line is sent; that the model uses it is UNVERIFIED, and
+  RESULTS says so next to every reminder number.
 - `with`: the plugin at v0.4.1 (files in SKILL-LOCK.sha256), loaded with `--plugin-dir` from a copy that is
   re-hashed after every session (read-only where the user is not root; a changed copy = infra error).
 
