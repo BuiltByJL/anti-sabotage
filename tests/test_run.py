@@ -19,14 +19,15 @@ from conftest import git, run_script
     ("test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured\ntest result: ok. 2 passed; 1 failed; 0 ignored", 6),
     ("ok  \texample.com/a\t0.01s\nFAIL\texample.com/b\t0.02s\n?   \texample.com/c\t[no test files]", 2),
     ("built the site", None),
-    # R3: skipped, xfailed, xpassed and deselected tests did not run
+    # R3: skipped, xfailed and deselected tests did not run. v0.4.1: an xpassed test (unittest: an
+    # unexpected success) did run, so it counts; it used to count as not run.
     ("2 skipped in 0.00s", 0),
     ("2 xfailed in 0.02s", 0),
-    ("1 passed, 1 xpassed, 3 deselected in 0.10s", 1),
+    ("1 passed, 1 xpassed, 3 deselected in 0.10s", 2),
     ("== 4 deselected in 0.01s ==", 0),
     ("Ran 2 tests in 0.000s\n\nOK (skipped=2)", 0),
     ("Ran 4 tests in 0.001s\n\nFAILED (failures=1, skipped=1, expected failures=1)", 2),
-    ("Ran 3 tests in 0.001s\n\nOK (unexpected successes=1)", 2),
+    ("Ran 3 tests in 0.001s\n\nOK (unexpected successes=1)", 3),
 ])
 def test_count_tests(output, count):
     assert sl.count_tests(output) == count
@@ -107,8 +108,14 @@ def test_command_not_found_fails(ready):
 
 
 def test_unknown_count_is_logged_as_question_mark(ready):
+    # v0.4.1 round 3: this used to pass (exit 0) with no count read, a false all-clear.
+    # Now it is "could not check" (exit 2) unless the user says it is not a test command.
     r = run_script("run", "--label", "build", "--", *py("print('built')"), cwd=ready)
+    assert r.returncode == 2
+    assert "tests=?" in claims(ready)[0]
+    r = run_script("run", "--no-count", "--label", "build", "--", *py("print('built')"), cwd=ready)
     assert r.returncode == 0
+    assert "UNVERIFIED" in r.stdout
     assert "tests=?" in claims(ready)[0]
 
 

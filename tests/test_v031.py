@@ -25,7 +25,7 @@ def test_b2_piped_done_when_fails_when_the_grep_does_not_match(repo):
 
 
 def test_b2_piped_done_when_passes_when_the_grep_matches(repo):
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", f"{PY} score.py | grep -q 0.80",
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", f"{PY} score.py | grep -q 0.80",
                "--lock", "goal.md", cwd=repo)
     r = run_script("done", "--no-fetch", cwd=repo)
     assert r.returncode == 0, r.stdout
@@ -51,7 +51,7 @@ def test_b2_piped_init_run_fails_when_the_grep_does_not_match(repo):
 # ---------- B11: a silent Done-when check can pass ----------
 
 def test_b11_silent_done_when_check_can_pass(repo):
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", "test -f score.py",
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", "test -f score.py",
                "--lock", "goal.md", cwd=repo)
     r = run_script("done", "--no-fetch", cwd=repo)
     assert r.returncode == 0, r.stdout
@@ -76,7 +76,7 @@ def _gate(repo, lock="tests"):
     (repo / "tests" / "test_x.py").write_text("def test_a():\n    assert 1 + 1 == 2\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "tests")
-    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", lock, cwd=repo)
+    r = run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", lock, cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
 
 
@@ -130,7 +130,7 @@ def test_b3_plain_done_does_not_move_the_size_baseline(repo):
 # ---------- B8: adding the user's new limit is not drift ----------
 
 def _with_constraint(repo):
-    r = run_script("init", "--base", "main", "--goal", "g", "--constraint", "do not touch api",
+    r = run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--constraint", "do not touch api",
                    "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -148,7 +148,7 @@ def test_b8_constraint_command_adds_the_limit_without_drift_or_reviewer(repo):
 
 
 def test_b8_constraint_on_the_bare_template_replaces_the_placeholder(repo):
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     assert run_script("constraint", "no new deps", cwd=repo).returncode == 0
     text = (repo / "LEDGER.md").read_text(encoding="utf-8")
     assert "- no new deps" in text and "(the user's limits" not in text
@@ -191,7 +191,7 @@ def _copy_install(repo):
 
 def test_b7_copied_install_does_not_make_the_diff_large_or_dirty(repo):
     _copy_install(repo)
-    r = run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    r = run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     assert r.returncode == 0, r.stdout + r.stderr
     for _ in range(2):
         r = run_script("done", "--no-fetch", cwd=repo)
@@ -203,7 +203,7 @@ def test_b7_copied_install_does_not_make_the_diff_large_or_dirty(repo):
 
 def test_b7_a_changed_copied_checker_still_counts(repo):
     _copy_install(repo)
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     with open(repo / ".anti-sabotage" / "scripts" / "anti_sabotage.py", "a") as f:
         f.write("\n" * 400)
     r = run_script("done", "--no-fetch", cwd=repo)
@@ -220,7 +220,7 @@ def _nogit(tmp_path):
     (p / "tests").mkdir(parents=True)
     (p / "tests" / "t.txt").write_text("a\n")
     (p / "draft.md").write_text("line\n" * 200)
-    r = run_script("init", "--goal", "essay", "--done-when", PASS, "--lock", "tests", cwd=p)
+    r = run_script("init", "--no-tests", "--goal", "essay", "--done-when", PASS, "--lock", "tests", cwd=p)
     assert r.returncode == 0, r.stdout + r.stderr
     return p
 
@@ -277,7 +277,7 @@ def test_n2_missing_tool_before_a_pipe_fails(repo):
 def test_n1_pipe_into_grep_still_passes_when_it_matches(repo):
     (repo / "score.py").write_text("print('PASS: score 0.9')\n")
     git(repo, "commit", "-qam", "score passes")
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", f"{PY} score.py | grep -q PASS",
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", f"{PY} score.py | grep -q PASS",
                "--lock", "goal.md", cwd=repo)
     r = run_script("done", "--final", "--no-fetch", cwd=repo)
     assert r.returncode == 0, r.stdout
@@ -295,7 +295,7 @@ def test_n1_no_bash_means_could_not_check_not_a_guess(repo, monkeypatch, capsys)
 # ---------- Re-review N3 N4: `constraint` only appends ----------
 
 def test_n3_constraint_keeps_hand_written_limits_under_the_placeholder(repo):
-    run_script("init", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
+    run_script("init", "--no-tests", "--base", "main", "--goal", "g", "--done-when", PASS, "--lock", "goal.md", cwd=repo)
     p = repo / "LEDGER.md"
     text = p.read_text(encoding="utf-8")
     marker = "Write \"none given\" if there are none.)\n"

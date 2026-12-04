@@ -1,7 +1,7 @@
 {
   "name": "anti-sabotage",
-  "version": "0.4.0",
-  "description": "Keeps the user's standing rules across sessions (hooks log each message and show the rules at session start), plus free scripted checks used on demand before a merge, push, submit or publish.",
+  "version": "0.4.1",
+  "description": "Nothing is captured automatically in Codex: the skill, and AGENTS.md if copied into the project, tell the agent to run check rules at session start (the saved rules) and record each new rule itself with check rules add. Free scripted checks: check run counts the tests (exit 2 means could not check), check git fetches before a push; more checks on demand before a merge, push, submit or publish.",
   "author": {
     "name": "Jayden Ling"
   },

@@ -144,6 +144,11 @@ def test_accept_base_is_the_way_to_clear_moved(tmp_path, repo_with_origin):
     assert r.returncode == 0, r.stderr
     state = json.loads((repo / ".anti-sabotage/state.json").read_text())
     assert state["base"]["commit"] == git(repo, "rev-parse", "origin/main")
+    # v0.4.1: accept-base clears MOVED but not the fact that the branch is behind. This test used
+    # to expect exit 0 here, with their commit still not in the branch (a false all-clear).
+    r = run_script("git", cwd=repo)
+    assert r.returncode == 1 and "MOVED" not in r.stdout and "BEHIND" in r.stdout, r.stdout
+    git(repo, "merge", "-q", "origin/main")
     assert run_script("git", cwd=repo).returncode == 0
 
 

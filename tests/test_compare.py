@@ -98,15 +98,46 @@ def test_compare_leaves_other_worktree_records_alone(repo, tmp_path):
 
 
 @posix_only
-def test_sigterm_cleans_up_the_worktrees(repo):
-    p = subprocess.Popen([sys.executable, str(SCRIPT), "compare", "--cmd", "sleep 30", "--old", "HEAD",
+def test_sigterm_cleans_up_the_worktrees(repo, tmp_path):
+    # Round 5: wait for a readiness signal (the command has started in its worktree), not for the worktree to
+    # be listed: `git worktree list` can fail while `git worktree add` is still writing the record.
+    started = tmp_path / "started"
+    command = f"{PY} -c \"import time; open(r'{started}', 'w').close(); time.sleep(30)\""
+    p = subprocess.Popen([sys.executable, str(SCRIPT), "compare", "--cmd", command, "--old", "HEAD",
                           "--new", "HEAD"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 10
-    while len(git(repo, "worktree", "list").splitlines()) < 2 and time.monotonic() < deadline:
-        time.sleep(0.1)
+    while not started.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert started.exists(), "compare never started the command"
     p.send_signal(signal.SIGTERM)
     p.wait(timeout=10)
     assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+@posix_only
+def test_sigterm_during_worktree_add_leaves_no_worktree_behind(repo, tmp_path):
+    """Round 5: the flaky SIGTERM test above. `git worktree add` writes the worktree's record before it
+    returns; a SIGTERM in that window used to leave the record behind (compare had not noted the worktree
+    yet), and `git worktree list` showed it as prunable. A slow `git worktree add` makes the window wide."""
+    import shutil
+    real = shutil.which("git")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    added = tmp_path / "added"
+    wrapper = bindir / "git"
+    wrapper.write_text(f'#!/bin/sh\nif [ "$1" != worktree ] || [ "$2" != add ]; then exec "{real}" "$@"; fi\n'
+                       f'"{real}" "$@"; code=$?\ntouch "{added}"\nsleep 5\nexit $code\n')
+    wrapper.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+    p = subprocess.Popen([sys.executable, str(SCRIPT), "compare", "--cmd", "sleep 30", "--old", "HEAD",
+                          "--new", "HEAD"], cwd=repo, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 10
+    while not added.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert added.exists()
+    p.send_signal(signal.SIGTERM)  # git worktree add has written the record but has not returned
+    p.wait(timeout=15)
+    assert len(git(repo, "worktree", "list").splitlines()) == 1, git(repo, "worktree", "list")
 
 
 def test_only_an_exit_code_difference_is_named(repo):

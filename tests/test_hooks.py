@@ -7,16 +7,39 @@ from pathlib import Path
 
 from conftest import git, run_script
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "skills" / "anti-sabotage" / "scripts" / "anti_sabotage_hook.py"
 HOOKS_JSON = ROOT / "hooks" / "hooks.json"
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _hook_without_core(tmp_path_factory):
+    """v0.4.1: session start prints the skill's core.md first. These tests check the rules block, so they run a
+    copy of the hook with an empty core.md next to it (the core itself is tested in test_v041_hook.py; a missing
+    core.md is said in one line since v0.4.1 round 3, tested in test_v041_round3_hook.py; an empty one since
+    round 4, tested in test_v041_round4_hook.py, and hook() drops that one line here)."""
+    global HOOK
+    import shutil
+    real = HOOK
+    scripts = tmp_path_factory.mktemp("skill_nocore") / "scripts"
+    scripts.mkdir()
+    HOOK = Path(shutil.copy(real, scripts / real.name))
+    (scripts.parent / "core.md").write_text("", encoding="utf-8")
+    yield
+    HOOK = real
+
+
 def hook(mode, project, payload, env_extra=None, raw=None):
     env = {**os.environ, "CLAUDE_PROJECT_DIR": str(project), **(env_extra or {})}
     data = raw if raw is not None else json.dumps(payload)
-    return subprocess.run([sys.executable, str(HOOK), mode], input=data, capture_output=True,
-                          text=True, encoding="utf-8", env=env, cwd=project)
+    r = subprocess.run([sys.executable, str(HOOK), mode], input=data, capture_output=True,
+                       text=True, encoding="utf-8", env=env, cwd=project)
+    empty_core = f"anti-sabotage: core text empty ({HOOK.resolve().parents[1] / 'core.md'})\n"
+    if mode == "session-start" and r.stdout.startswith(empty_core):
+        r.stdout = r.stdout[len(empty_core):]
+    return r
 
 
 def say(project, text, session="s1"):
@@ -38,7 +61,7 @@ def test_capture_appends_each_message_with_a_timestamp(tmp_path):
     say(tmp_path, "Also add a test.")
     text = (tmp_path / ".anti-sabotage" / "requests.md").read_text(encoding="utf-8")
     assert text.index("Fix the parser bug.") < text.index("Also add a test.")
-    assert text.count(" UTC\n") == 2
+    assert sum(1 for ln in text.splitlines() if ln.startswith("## ")) == 2  # v0.4.1 headers end "UTC #<n>"
 
 
 def test_session_start_prints_standing_rules_with_dates_and_skips_the_rest(tmp_path):
@@ -95,19 +118,29 @@ def test_a_long_message_is_cut_not_dropped(tmp_path):
     assert "Never really" in out and len(out) <= 2000
 
 
-def test_bad_input_prints_nothing_and_exits_0(tmp_path):
-    for mode in ("capture", "session-start", "no-such-mode"):
+def test_bad_input_exits_0_and_says_what_was_not_saved(tmp_path):
+    # v0.4.1: never block, but never fail silently either (a lost message used to leave no trace).
+    for mode in ("capture", "no-such-mode"):
         r = hook(mode, tmp_path, None, raw="this is not json{")
-        assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), (mode, r)
+        # capture's warning is also shown to the user as a JSON systemMessage (v0.4.1 leftovers, item 3)
+        shown = json.dumps({"systemMessage": r.stderr.strip()}) + "\n" if mode == "capture" else ""
+        assert (r.returncode, r.stdout) == (0, shown), (mode, r)
+        assert r.stderr.startswith("anti-sabotage:") and len(r.stderr.splitlines()) == 1, (mode, r)
+    r = hook("session-start", tmp_path, None, raw="this is not json{")  # the project comes from the environment
+    # v0.4.1 round 3: the unread input is said, with the folder whose rules are shown
+    assert (r.returncode, r.stderr) == (0, "")
+    assert r.stdout == f"anti-sabotage: hook input could not be read (not valid JSON); rules shown for {tmp_path}\n"
 
 
 def test_unwritable_project_does_not_fail_the_session(tmp_path):
     blocker = tmp_path / ".anti-sabotage"
     blocker.write_text("a file where the folder should be")
     r = hook("capture", tmp_path, {"prompt": "Never do X."})
-    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    assert r.returncode == 0 and "message not saved" in r.stderr
+    assert json.loads(r.stdout) == {"systemMessage": r.stderr.strip()}
     r = hook("session-start", tmp_path, {"source": "startup"})
-    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    assert (r.returncode, r.stderr) == (0, "")
+    assert r.stdout.startswith("anti-sabotage: could not read saved rules (")
 
 
 def test_garbled_log_does_not_fail(tmp_path):
